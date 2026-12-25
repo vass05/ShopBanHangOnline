@@ -55,6 +55,7 @@ class OrderServiceStockUnitTest {
     @Mock
     private UserRepository userRepository;
 
+    @org.mockito.Mock private com.helishop.core.modules.product.repository.StockMovementRepository ledger;
     @InjectMocks
     private OrderService orderService;
 

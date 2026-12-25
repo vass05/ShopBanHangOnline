@@ -14,6 +14,9 @@ public interface UserRepository extends JpaRepository<User, Long>, org.springfra
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select u from User u where u.id = :id")
     Optional<User> findByIdWithLock(@org.springframework.data.repository.query.Param("id") Long id);
+    @org.springframework.data.jpa.repository.Query("select count(s) > 0 from Shop s where s.owner.id = :id and s.paused = true")
+    boolean hasPausedShop(@org.springframework.data.repository.query.Param("id") Long id);
+
     Optional<User> findByEmail(String email);
     Optional<User> findByGoogleSubject(String googleSubject);
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

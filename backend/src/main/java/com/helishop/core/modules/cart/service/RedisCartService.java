@@ -56,6 +56,7 @@ public class RedisCartService {
         ProductSku sku = productSkuRepository.findByIdWithProductAndShop(request.getSkuId())
                 .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy biến thể sản phẩm (SKU) với ID: " + request.getSkuId()));
 
+        requireSelling(sku);
         String cartKey = buildCartKey(userId);
         String field = String.valueOf(request.getSkuId());
 
@@ -125,6 +126,7 @@ public class RedisCartService {
         ProductSku sku = productSkuRepository.findByIdWithProductAndShop(skuId)
                 .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy biến thể sản phẩm với ID: " + skuId));
 
+        requireSelling(sku);
         if (quantity > sku.getStockQuantity()) {
             throw new AppException(ErrorCode.INSUFFICIENT_STOCK,
                     String.format("Sản phẩm chỉ còn %d món trong kho", sku.getStockQuantity()));
@@ -256,6 +258,12 @@ public class RedisCartService {
     private void validateUserId(Long userId) {
         if (userId == null) {
             throw new AppException(ErrorCode.UNAUTHENTICATED, "Mã người dùng không hợp lệ");
+        }
+    }
+
+    private void requireSelling(ProductSku sku) {
+        if (sku.isPaused() || sku.getProduct().getShop().isPaused()) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Gian hàng hoặc biến thể đang tạm ngừng bán");
         }
     }
 

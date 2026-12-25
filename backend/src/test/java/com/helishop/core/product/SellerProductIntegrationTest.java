@@ -67,11 +67,43 @@ class SellerProductIntegrationTest {
     }
     User user(UserRole role) { return users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@example.test").fullName("Test").passwordHash("hash").role(role).status(UserStatus.ACTIVE).build()); }
     String token(User user) { return "Bearer " + jwt.generateAccessToken(user.getEmail(), user.getId(), user.getRole().name(), user.getFullName()); }
-    SellerProductRequest metadata(ProductStatus status) { return new SellerProductRequest("Product-" + suffix, category, "Description", null, status); }
-    SellerSkuRequest sku(String code, String color, int stock, String price, Long version) { return new SellerSkuRequest(code, new BigDecimal(price), null, stock, Map.of("Màu", color), null, version); }
+    SellerProductRequest metadata(ProductStatus status) { return new SellerProductRequest("Product-" + suffix, category, "Description", null, status, null); }
+    SellerSkuRequest sku(String code, String color, int stock, String price, Long version) { return new SellerSkuRequest(code, new BigDecimal(price), null, stock, Map.of("Màu", color), null, version, null); }
     ProductResponse create(User owner) { return service.create(owner.getId(), new SellerProductCreateRequest(metadata(ProductStatus.ACTIVE), List.of(sku(UUID.randomUUID().toString(), "Đỏ", 10, "100000", null)))); }
     void postSku(Long id, SellerSkuRequest request, int status) throws Exception {
         mvc.perform(post("/api/v1/seller/products/"+id+"/skus").header("Authorization",token(seller)).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(request))).andExpect(status().is(status));
+    }
+
+    @Test void pauseSkuPreservesPhysicalStockAndHistoryIsShopScoped() throws Exception {
+        var p = create(seller);
+        var old = p.getSkus().getFirst();
+        var updated = service.saveSku(seller.getId(), p.getId(), old.getId(), new SellerSkuRequest(old.getSkuCode(),
+                old.getPrice(), null, 3, Map.of("Màu","Đỏ"), null, old.getVersion(), true));
+        assertThat(updated.getStatus()).isEqualTo(ProductStatus.INACTIVE);
+        assertThat(updated.getStockQuantity()).isZero();
+        assertThat(updated.getSkus().getFirst().getStockQuantity()).isEqualTo(3);
+        assertThat(catalog.getById(p.getId()).getSkus()).isEmpty();
+        mvc.perform(get("/api/v1/seller/products/inventory").header("Authorization",token(seller)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].delta").value(-7))
+                .andExpect(jsonPath("$.data.items[1].balance").value(10));
+        mvc.perform(get("/api/v1/seller/products/inventory").header("Authorization",token(stranger)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @Test void shopProfilePreservesPrivateAddressesAndRejectsStaleRevision() throws Exception {
+        var p = create(seller);
+        var request = Map.of("shopName", "Updated-" + suffix, "paused",true, "revision",0,
+                "pickupAddress","Private pickup", "returnAddress","Private returns");
+        for (int expected : List.of(200,409)) {
+            mvc.perform(put("/api/v1/shops/me").header("Authorization",token(seller)).contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(request))).andExpect(status().is(expected));
+        }
+        mvc.perform(get("/api/v1/storefronts/" + shop.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paused").value(true)).andExpect(jsonPath("$.data.ownerId").doesNotExist())
+                .andExpect(jsonPath("$.data.pickupAddress").doesNotExist()).andExpect(jsonPath("$.data.returnAddress").doesNotExist());
+        mvc.perform(get("/api/v1/products/" + p.getId())).andExpect(status().isNotFound());
+        mvc.perform(multipart("/api/v1/shops/me/images").file("file", new byte[]{1,2,3}).header("Authorization",token(seller)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test void createsProductWithSkusAtomicallyDerivesOwnershipPriceStockAndPublicDetail() throws Exception {
@@ -139,7 +171,7 @@ class SellerProductIntegrationTest {
         var product = create(seller); String code = product.getSkus().getFirst().getSkuCode();
         postSku(product.getId(),sku(code.toLowerCase(Locale.ROOT),"Xanh",1,"1",null),409);
         postSku(product.getId(),sku("DUP-"+suffix,"Đỏ",1,"1",null),409);
-        postSku(product.getId(),new SellerSkuRequest("BADKEY-"+suffix,BigDecimal.ONE,null,1,Map.of("Size","XL"),null,null),400);
+        postSku(product.getId(),new SellerSkuRequest("BADKEY-"+suffix,BigDecimal.ONE,null,1,Map.of("Size","XL"),null,null,null),400);
         long count = products.count();
         assertThatThrownBy(() -> service.create(seller.getId(),new SellerProductCreateRequest(metadata(ProductStatus.ACTIVE),List.of(sku("NEW-"+suffix,"Đen",1,"1",null),sku(code,"Xanh",1,"1",null))))).isInstanceOf(AppException.class);
         assertThat(products.count()).isEqualTo(count);

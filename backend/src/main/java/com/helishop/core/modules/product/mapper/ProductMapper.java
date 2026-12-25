@@ -42,7 +42,7 @@ public interface ProductMapper {
                 .originalPrice(sku.getOriginalPrice())
                 .stockQuantity(sku.getStockQuantity())
                 .skuAttributes(sku.getSkuAttributes())
-                .skuImageUrl(sku.getSkuImageUrl())
+                .skuImageUrl(sku.getSkuImageUrl()).paused(sku.isPaused())
                 .version(sku.getVersion())
                 .createdAt(sku.getCreatedAt())
                 .updatedAt(sku.getUpdatedAt())

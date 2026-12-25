@@ -54,6 +54,15 @@ public class Shop extends BaseEntity {
     @Column(name = "banner_url", length = 500)
     private String bannerUrl;
 
+    @Column(name = "pickup_address", length = 500)
+    private String pickupAddress;
+    @Column(name = "return_address", length = 500)
+    private String returnAddress;
+    @Column(name = "paused", nullable = false, columnDefinition = "boolean default false")
+    private boolean paused;
+    @Column(name = "profile_revision", nullable = false, columnDefinition = "bigint default 0")
+    private long revision;
+
     @Column(name = "rating", precision = 3, scale = 2)
     private BigDecimal rating;
 

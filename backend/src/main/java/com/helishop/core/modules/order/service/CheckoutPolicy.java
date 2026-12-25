@@ -27,8 +27,8 @@ final class CheckoutPolicy {
         var sellers = new TreeSet<Long>();
         for (var sku : skus) {
             var product = sku.getProduct();
-            if (product == null || product.getStatus() != ProductStatus.ACTIVE || product.getShop() == null
-                    || product.getShop().getStatus() != ShopStatus.ACTIVE || product.getShop().getOwner() == null) {
+            if (sku.isPaused() || product == null || product.getStatus() != ProductStatus.ACTIVE || product.getShop() == null
+                    || product.getShop().isPaused() || product.getShop().getStatus() != ShopStatus.ACTIVE || product.getShop().getOwner() == null) {
                 throw unavailable();
             }
             if (sku.getPrice() == null || sku.getPrice().signum() < 0) {
@@ -39,7 +39,7 @@ final class CheckoutPolicy {
         // Serialize checkout with account suspension, in a stable order across shops.
         for (var id : sellers) {
             var seller = (lock ? users.findByIdWithLock(id) : users.findById(id)).orElseThrow(CheckoutPolicy::unavailable);
-            if (seller.getStatus() != UserStatus.ACTIVE || seller.getRole() != UserRole.ROLE_SELLER) throw unavailable();
+            if (seller.getStatus() != UserStatus.ACTIVE || seller.getRole() != UserRole.ROLE_SELLER || (lock && users.hasPausedShop(id))) throw unavailable();
         }
     }
 

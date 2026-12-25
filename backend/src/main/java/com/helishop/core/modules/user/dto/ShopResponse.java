@@ -14,6 +14,10 @@ public class ShopResponse {
     private String description;
     private String logoUrl;
     private String bannerUrl;
+    private String pickupAddress;
+    private String returnAddress;
+    private boolean paused;
+    private long revision;
     private ShopStatus status;
     private LocalDateTime createdAt;
 }

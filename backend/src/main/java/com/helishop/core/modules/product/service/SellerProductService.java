@@ -33,6 +33,18 @@ public class SellerProductService {
     private final ProductWriteLock locks;
     private final ApplicationEventPublisher events;
     private final ObjectMapper json;
+    private final StockMovementRepository ledger;
+
+    public PageResponse<StockMovement> movements(Long userId, int page) {
+        if (page < 1) throw invalid("Số trang không hợp lệ");
+        return PageResponse.from(ledger.findByShopIdOrderByIdDesc(shop(userId).getId(), PageRequest.of(page - 1, 20)));
+    }
+
+    public PageResponse<ProductSkuResponse> lowStock(Long userId, int page) {
+        if (page < 1) throw invalid("Số trang không hợp lệ");
+        return PageResponse.from(skus.lowStock(shop(userId).getId(), PageRequest.of(page - 1, 20))
+                .map(sku -> mapper.mapSkus(List.of(sku)).getFirst()));
+    }
 
     private Shop shop(Long userId) {
         var user = users.findById(userId).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
@@ -73,6 +85,7 @@ public class SellerProductService {
         aggregate(product);
         try { products.saveAndFlush(product); }
         catch (DataIntegrityViolationException error) { throw conflict("Mã SKU đã được sử dụng"); }
+        product.getSkus().forEach(sku -> ledger.record(sku, sku.getStockQuantity(), "INITIAL", null));
         changed(product);
         return mapper.toResponse(product);
     }
@@ -104,11 +117,13 @@ public class SellerProductService {
                 throw conflict("SKU đã thay đổi, có thể vừa có đơn mua. Hãy tải lại dữ liệu trước khi sửa");
             }
         }
+        int before = skuId == null ? 0 : sku.getStockQuantity();
         skuFields(product, sku, request);
-        if (skuId == null) product.getSkus().add(sku);
+        if (skuId == null) product.getSkus().add(sku); // managed parent cascades persist at flush
         aggregate(product);
-        try { products.saveAndFlush(product); }
+        try { products.flush(); }
         catch (DataIntegrityViolationException error) { throw conflict("Mã SKU đã được sử dụng"); }
+        ledger.record(sku, sku.getStockQuantity() - before, skuId == null ? "INITIAL" : "ADJUST", null);
         changed(product);
         return mapper.toResponse(product);
     }
@@ -123,6 +138,14 @@ public class SellerProductService {
         var category = categories.findById(request.categoryId()).orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Danh mục không tồn tại"));
         product.setName(name); product.setCategory(category); product.setDescription(request.description() == null ? null : request.description().strip());
         product.setMainImageUrl(image(request.mainImageUrl())); product.setStatus(request.status());
+        if (request.gallery() != null) {
+            product.getImages().clear();
+            for (String value : request.gallery()) {
+                String url = image(value);
+                product.getImages().add(ProductImage.builder().product(product).imageUrl(url).isThumbnail(false)
+                        .displayOrder(product.getImages().size() + 1).build());
+            }
+        }
     }
 
     private void skuFields(Product product, ProductSku sku, SellerSkuRequest request) {
@@ -143,6 +166,7 @@ public class SellerProductService {
             if (!otherAttributes.keySet().equals(attributes.keySet())) throw invalid("Các SKU phải dùng cùng tên thuộc tính (tối đa hai thuộc tính)");
             if (otherAttributes.equals(attributes)) throw conflict("Tổ hợp thuộc tính SKU đã tồn tại");
         }
+        if (request.paused() != null) sku.setPaused(request.paused());
         sku.setSkuCode(code); sku.setPrice(request.price()); sku.setOriginalPrice(request.originalPrice());
         sku.setStockQuantity(request.stockQuantity()); sku.setSkuImageUrl(image(request.skuImageUrl()));
         try { sku.setSkuAttributes(json.writeValueAsString(attributes)); }
@@ -155,23 +179,17 @@ public class SellerProductService {
     }
 
     private String image(String value) {
-        if (value == null || value.isBlank()) return null;
-        String trimmed = value.strip();
-        try {
-            var uri = java.net.URI.create(trimmed);
-            if ((("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())) && uri.getHost() != null && uri.getUserInfo() == null)
-                    || (trimmed.startsWith("/uploads/") && !trimmed.contains(".."))) return trimmed;
-        } catch (IllegalArgumentException error) { throw invalid("Đường dẫn ảnh không hợp lệ"); }
-        throw invalid("Ảnh cần URL http/https hoặc đường dẫn /uploads/");
+        return com.helishop.core.modules.media.service.SellerImages.url(value);
     }
 
     private void aggregate(Product product) {
-        if (product.getSkus().isEmpty()) {
-            if (product.getStatus() == ProductStatus.ACTIVE) throw invalid("Cần thêm SKU trước khi mở bán");
-            product.setPrice(null); product.setStockQuantity(0); return;
+        var selling = product.getSkus().stream().filter(sku -> !sku.isPaused()).toList();
+        if (selling.isEmpty() && product.getStatus() == ProductStatus.ACTIVE) {
+            if (product.getSkus().isEmpty()) throw invalid("Cần thêm SKU trước khi mở bán");
+            product.setStatus(ProductStatus.INACTIVE);
         }
-        product.setPrice(product.getSkus().stream().map(ProductSku::getPrice).min(BigDecimal::compareTo).orElseThrow());
-        product.setStockQuantity(Math.toIntExact(product.getSkus().stream().mapToLong(ProductSku::getStockQuantity).sum()));
+        product.setPrice(selling.stream().map(ProductSku::getPrice).min(BigDecimal::compareTo).orElse(null));
+        product.setStockQuantity(Math.toIntExact(selling.stream().mapToLong(ProductSku::getStockQuantity).sum()));
     }
 
     private void changed(Product product) { events.publishEvent(new ProductStockChanged(Set.of(product.getId()))); }

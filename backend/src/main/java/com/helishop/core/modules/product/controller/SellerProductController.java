@@ -21,6 +21,30 @@ public class SellerProductController {
     private final SellerProductService service;
     private final SecurityUtils security;
 
+    @GetMapping("/inventory")
+    @Operation(summary = "Lịch sử kho", description = "Biến động SKU của shop theo thứ tự mới nhất, 20 dòng mỗi trang")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Lịch sử kho"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Trang không hợp lệ"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Cần quyền seller"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Chưa mở shop")
+    })
+    public ApiResponse<PageResponse<com.helishop.core.modules.product.entity.StockMovement>> inventory(@RequestParam(defaultValue = "1") int page) {
+        return ApiResponse.success(service.movements(security.getCurrentUserId(null), page));
+    }
+
+    @GetMapping("/low-stock")
+    @Operation(summary = "Cảnh báo tồn kho", description = "SKU chưa tạm ngừng còn từ 0 đến 5 sản phẩm")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "SKU sắp hết"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Trang không hợp lệ"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Cần quyền seller"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Chưa mở shop")
+    })
+    public ApiResponse<PageResponse<ProductSkuResponse>> lowStock(@RequestParam(defaultValue = "1") int page) {
+        return ApiResponse.success(service.lowStock(security.getCurrentUserId(null), page));
+    }
+
     @GetMapping
     @Operation(summary = "Danh sách sản phẩm của tôi", description = "Phân trang 1-based, tối đa 50/trang; gồm cả nháp và ẩn, lọc tên/trạng thái, không nhận shopId từ client")
     @ApiResponses({@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Danh sách của shop hiện tại"),

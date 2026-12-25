@@ -13,4 +13,4 @@ public record SellerSkuRequest(
         @NotNull @Min(0) @Max(1000000) Integer stockQuantity,
         @Size(max = 2) Map<@NotBlank @Size(max = 50) String, @NotBlank @Size(max = 100) String> attributes,
         @Size(max = 500) String skuImageUrl,
-        @Min(0) Long version) {}
+        @Min(0) Long version, Boolean paused) {}

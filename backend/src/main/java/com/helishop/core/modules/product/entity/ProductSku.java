@@ -55,6 +55,9 @@ public class ProductSku extends BaseEntity {
     @Column(name = "sku_image_url", length = 500)
     private String skuImageUrl;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean paused;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version;

@@ -37,4 +37,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     List<Product> findByCategoryId(Long categoryId);
 
     List<Product> findByShopId(Long shopId);
+
+    @Query("select p.id from Product p where p.shop.id = :shop")
+    java.util.Set<Long> idsForShop(@Param("shop") Long shop);
 }

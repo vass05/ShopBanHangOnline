@@ -44,6 +44,7 @@ public class ProductSkuResponse {
 
     @Schema(description = "Ảnh minh họa biến thể", example = "https://cdn.helishop.com/sku-gold.jpg")
     private String skuImageUrl;
+    private boolean paused;
 
     @Schema(description = "Phiên bản dữ liệu (Optimistic Locking version)", example = "0")
     private Long version;

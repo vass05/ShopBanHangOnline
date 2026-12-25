@@ -29,7 +29,10 @@ export function mapProduct(dto: ProductDto): Product {
     originalPrice: representative?.originalPrice, rating: Number(dto.rating ?? 0), stockQuantity: dto.stockQuantity,
     category: { id: dto.categoryId, name: dto.categoryName, slug: "" },
     shop: { id: dto.shopId, shopName: dto.shopName },
-    images: dto.images?.length ? dto.images : dto.mainImageUrl ? [{ id: dto.id, imageUrl: dto.mainImageUrl, isThumbnail: true, displayOrder: 0 }] : [],
+    images: [
+      ...(dto.mainImageUrl ? [{ id: -dto.id, imageUrl: dto.mainImageUrl, isThumbnail: true, displayOrder: 0 }] : []),
+      ...(dto.images || []).filter(img => img.imageUrl !== dto.mainImageUrl),
+    ],
     productSkus,
   };
 }

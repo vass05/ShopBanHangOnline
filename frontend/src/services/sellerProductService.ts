@@ -4,18 +4,26 @@ import type { ProductDto } from "@/services/catalogService";
 export type ProductStatus = "DRAFT" | "ACTIVE" | "INACTIVE" | "OUT_OF_STOCK";
 export interface SellerSku {
   id: number; skuCode: string; price: number; originalPrice?: number | null; stockQuantity: number;
-  skuAttributes?: string; skuImageUrl?: string | null; version: number;
+  skuAttributes?: string; skuImageUrl?: string | null; version: number; paused?: boolean;
 }
 export interface SellerProduct extends Omit<ProductDto, "skus" | "status"> { status: ProductStatus; skus: SellerSku[] }
 export interface SellerProductPage { page: number; size: number; totalPages: number; totalElements: number; items: SellerProduct[] }
-export interface ProductPayload { name: string; categoryId: number; description?: string; mainImageUrl?: string; status: ProductStatus }
+export interface ProductPayload { name: string; categoryId: number; description?: string; mainImageUrl?: string; gallery?: string[]; status: ProductStatus }
 export interface SkuPayload {
   skuCode: string; price: number; originalPrice?: number; stockQuantity: number;
-  attributes: Record<string, string>; skuImageUrl?: string; version?: number;
+  attributes: Record<string, string>; skuImageUrl?: string; version?: number; paused?: boolean;
 }
-const metadata = ({ name, categoryId, description, mainImageUrl, status }: ProductPayload) => ({ name, categoryId, description, mainImageUrl, status });
-const skuFields = ({ skuCode, price, originalPrice, stockQuantity, attributes, skuImageUrl, version }: SkuPayload) => ({ skuCode, price, originalPrice, stockQuantity, attributes, skuImageUrl, version });
+const metadata = ({ name, categoryId, description, mainImageUrl, gallery, status }: ProductPayload) => ({ name, categoryId, description, mainImageUrl, gallery, status });
+const skuFields = ({ skuCode, price, originalPrice, stockQuantity, attributes, skuImageUrl, version, paused }: SkuPayload) => ({ skuCode, price, originalPrice, stockQuantity, attributes, skuImageUrl, version, paused });
+export interface InventoryItem {
+  id: number; skuCode: string; productId: number; productName?: string; stockQuantity?: number;
+  delta?: number; balance?: number; createdAt?: string; reason?: string; orderCode?: string;
+}
+export interface InventoryPage { items: InventoryItem[]; totalPages: number; totalElements: number }
 export const sellerProductService = {
+  async inventory(mode: "inventory" | "low-stock", page: number): Promise<InventoryPage> {
+    return (await api.get(`/seller/products/${mode}`, { ...sessionRequestConfig(), params: { page } })).data.data;
+  },
   async list(query: { page: number; keyword?: string; status?: ProductStatus }): Promise<SellerProductPage> {
     return (await api.get("/seller/products", { ...sessionRequestConfig(), params: { page: query.page, size: 20, keyword: query.keyword, status: query.status } })).data.data;
   },

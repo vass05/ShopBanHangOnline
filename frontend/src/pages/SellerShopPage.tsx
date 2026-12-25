@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { isAxiosError } from "axios";
 import { Store, CheckCircle2, Loader2 } from "lucide-react";
+import { SellerImage } from "@/components/SellerImage";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -91,9 +92,10 @@ export function SellerShopPage() {
           <h2 className="text-xl font-bold text-slate-900 break-words">{shop.shopName}</h2>
           {shop.status === "ACTIVE" && <Link to="/seller/products" className="inline-block bg-sky-600 text-white rounded-xl px-4 py-2">Quản lý sản phẩm &amp; SKU</Link>}
           {shop.status === "ACTIVE" && <Link to="/seller/orders" className="inline-block ml-3 border border-sky-600 text-sky-700 rounded-xl px-4 py-2">Xử lý đơn bán</Link>}
+          {shop.status === "ACTIVE" && <ShopSettings key={shop.id + "-" + shop.revision} shop={shop} saved={setShop} reload={() => setRetry(v => v + 1)} />}
           <dl className="space-y-3 text-sm">
             <div><dt className="text-slate-500">Mã gian hàng</dt><dd>#{shop.id}</dd></div>
-            <div><dt className="text-slate-500">Trạng thái</dt><dd>{({ ACTIVE: "Đang hoạt động", INACTIVE: "Tạm ngừng hoạt động", BANNED: "Đã bị khóa" })[shop.status]}</dd></div>
+            <div><dt className="text-slate-500">Trạng thái</dt><dd>{shop.paused && shop.status === "ACTIVE" ? "Tạm nghỉ" : ({ ACTIVE: "Đang hoạt động", INACTIVE: "Tạm ngừng hoạt động", BANNED: "Đã bị khóa" })[shop.status]}</dd></div>
             <div><dt className="text-slate-500">Mô tả</dt><dd className="whitespace-pre-wrap break-words">{shop.description || "Chưa có mô tả"}</dd></div>
             <div><dt className="text-slate-500">Ngày mở</dt><dd>{new Date(shop.createdAt).toLocaleDateString("vi-VN")}</dd></div>
           </dl>
@@ -118,4 +120,46 @@ export function SellerShopPage() {
     </main>
     <Footer />
   </div>;
+}
+
+function ShopSettings({shop, saved, reload}: {shop: ShopDto; saved: (s: ShopDto) => void; reload: () => void}) {
+  const [draft, setDraft] = useState(shop);
+  const [edit, setEdit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
+  const field = "w-full border border-slate-300 rounded-lg p-2 mt-1";
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || stale) return;
+    const session = readAuthSession()?.refreshToken;
+    setBusy(true); setError("");
+    try {
+      const result = await shopService.update(draft);
+      if (session === readAuthSession()?.refreshToken) saved(result);
+    } catch (err) {
+      setError(message(err));
+      setStale(isAxiosError(err) && err.response?.data?.code === 1009);
+    } finally { setBusy(false); }
+  }
+  if (!edit) return <div className="flex flex-wrap gap-4 text-sm text-sky-700 font-semibold">
+    <button onClick={() => setEdit(true)}>Chỉnh sửa gian hàng</button>
+    <Link to={`/?shop=${shop.id}`}>Xem trang công khai ↗</Link>
+  </div>;
+  return <form onSubmit={submit} className="border-y py-5 space-y-4">
+    <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2 text-sm">
+      <SellerImage label="Tải logo" urls={draft.logoUrl ? [draft.logoUrl] : []} onBusy={setBusy} onChange={urls => setDraft({...draft, logoUrl: urls[0] || ""})} />
+      <SellerImage label="Tải ảnh bìa" urls={draft.bannerUrl ? [draft.bannerUrl] : []} onBusy={setBusy} onChange={urls => setDraft({...draft, bannerUrl: urls[0] || ""})} />
+      <label className="sm:col-span-2">Tên gian hàng<input className={field} required minLength={3} maxLength={150} value={draft.shopName} onChange={e => setDraft({...draft, shopName:e.target.value})}/></label>
+      <label className="sm:col-span-2">Mô tả gian hàng<textarea className={field} rows={4} maxLength={2000} value={draft.description || ""} onChange={e => setDraft({...draft, description:e.target.value})}/></label>
+      <label>Địa chỉ lấy hàng<textarea className={field} maxLength={500} value={draft.pickupAddress || ""} onChange={e => setDraft({...draft, pickupAddress:e.target.value})}/></label>
+      <label>Địa chỉ trả hàng<textarea className={field} maxLength={500} value={draft.returnAddress || ""} onChange={e => setDraft({...draft, returnAddress:e.target.value})}/></label>
+      <label className="sm:col-span-2"><input type="checkbox" checked={draft.paused} onChange={e => setDraft({...draft, paused:e.target.checked})}/> Tạm nghỉ bán · Vẫn xử lý được đơn cũ</label>
+    </fieldset>
+    {error && <p role="alert" className="text-red-700">{error}</p>}
+    <div className="flex gap-4">
+      <button disabled={busy || stale} className="rounded-lg bg-sky-600 text-white px-4 py-2 disabled:opacity-50">Lưu gian hàng</button>
+      <button disabled={busy} type="button" onClick={reload}>{stale ? "Tải lại dữ liệu" : "Hủy sửa"}</button>
+    </div>
+  </form>;
 }

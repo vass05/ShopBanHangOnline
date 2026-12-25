@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Storefront } from "@/components/Storefront";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { ProductCard } from "@/components/catalog/ProductCard";
@@ -182,7 +183,7 @@ export const HomePage: React.FC = () => {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* 1. HERO PROMOTION CAROUSEL BANNER */}
-        <div className="relative rounded-2xl overflow-hidden shadow-md text-white">
+        {shopId ? <Storefront key={shopId} id={shopId} /> : <div className="relative rounded-2xl overflow-hidden shadow-md text-white">
           <div
             className={`p-8 sm:p-10 bg-gradient-to-r ${BANNERS[activeBanner].bgColor} transition-all duration-500 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 min-h-[200px]`}
           >
@@ -232,10 +233,10 @@ export const HomePage: React.FC = () => {
               />
             ))}
           </div>
-        </div>
+        </div>}
 
         {/* 2. TOP CATEGORIES STRIP */}
-        {categories.length > 0 && (
+        {!shopId && categories.length > 0 && (
           <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/80">
             <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">

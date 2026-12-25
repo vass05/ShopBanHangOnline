@@ -1,3 +1,7 @@
+## Sprint 2 · Gian hàng và tồn kho — 25/12/2026
+
+Nhánh `feat/seller-shop-inventory` thêm hồ sơ shop riêng và công khai, tạm nghỉ bán, tải ảnh vào volume uploads, album, tạm ngừng SKU, cảnh báo và lịch sử kho theo shop. [Bàn giao](sprints/seller-shop-inventory.md).
+
 ## Checkout và vòng đời thanh toán — 25/12/2026
 
 - API `/orders/checkout-batch` yêu cầu `quoteId` từ `/orders/quote`. Khi báo giá thay đổi, trả 409 để khách xác nhận lại. Giữ `Idempotency-Key` khi gửi lại cùng nội dung.

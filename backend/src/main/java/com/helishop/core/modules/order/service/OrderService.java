@@ -32,6 +32,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class OrderService {
 
+    private final com.helishop.core.modules.product.repository.StockMovementRepository ledger;
     private final OrderRepository orderRepository;
     private final ProductSkuRepository productSkuRepository;
     private final ProductRepository productRepository;
@@ -40,7 +41,7 @@ public class OrderService {
     /**
      * Tiến hành đặt hàng với Khóa bi quan (PESSIMISTIC_WRITE) chống âm kho
      */
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public OrderResponse checkout(Long customerId, CheckoutRequest request) {
         User customer = userRepository.findById(customerId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
@@ -105,6 +106,7 @@ public class OrderService {
             // Trừ tồn kho SKU
             sku.setStockQuantity(sku.getStockQuantity() - itemReq.getQuantity());
             productSkuRepository.save(sku);
+            ledger.record(sku, -itemReq.getQuantity(), "ORDER", orderCode);
 
             // Đồng bộ trừ tồn kho Product (nếu có quản lý)
             if (sku.getProduct() != null) {
@@ -181,10 +183,11 @@ public class OrderService {
                     if (sku != null) {
                         sku.setStockQuantity(sku.getStockQuantity() + item.getQuantity());
                         productSkuRepository.save(sku);
+                        ledger.record(sku, item.getQuantity(), newStatus.name(), order.getOrderCode());
 
                         if (sku.getProduct() != null) {
                             Product product = lockedProducts.get(sku.getProduct().getId());
-                            if (product != null && product.getStockQuantity() != null) {
+                            if (!sku.isPaused() && product != null && product.getStockQuantity() != null) {
                                 product.setStockQuantity(product.getStockQuantity() + item.getQuantity());
                                 productRepository.save(product);
                             }

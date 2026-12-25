@@ -40,20 +40,29 @@ public class ProductService {
     private final ProductWriteLock writeLock;
     private final org.springframework.context.ApplicationEventPublisher events;
 
+    private ProductResponse publicDetails(Product product) {
+        var response = productMapper.toResponse(product);
+        if (response.getSkus() != null) response.setSkus(response.getSkus().stream().filter(sku -> !sku.isPaused()).toList());
+        if (product.getShop() != null && product.getShop().isPaused()) {
+            response.setShopStatus(com.helishop.core.common.constants.ShopStatus.INACTIVE);
+        }
+        return response;
+    }
+
     @Cacheable(value = "products", key = "#id")
     @Transactional(readOnly = true)
     public ProductResponse getById(Long id) {
         log.info("Querying product from DB for ID: {}", id);
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
-        return productMapper.toResponse(product);
+        return publicDetails(product);
     }
 
     @Transactional(readOnly = true)
     public ProductResponse getBySlug(String slug) {
         Product product = productRepository.findBySlug(slug)
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
-        return productMapper.toResponse(product);
+        return publicDetails(product);
     }
 
     @Transactional(readOnly = true)
@@ -90,7 +99,9 @@ public class ProductService {
                 criteria.getMaxPrice(),
                 criteria.getMinRating()
         );
-        if (!admin) spec = spec.and((root, query, builder) -> builder.equal(root.get("shop").get("status"), com.helishop.core.common.constants.ShopStatus.ACTIVE));
+        if (!admin) spec = spec.and((root, query, builder) -> builder.and(
+                builder.equal(root.get("shop").get("status"), com.helishop.core.common.constants.ShopStatus.ACTIVE),
+                builder.isFalse(root.get("shop").get("paused"))));
 
         // productRepository.findAll với @EntityGraph(attributePaths = {"category", "shop"}) giải quyết N+1 query
         Page<Product> page = productRepository.findAll(spec, pageable);
@@ -130,7 +141,7 @@ public class ProductService {
         if (!product.getSkus().isEmpty() && (request.getPrice() != null || request.getStockQuantity() != null)) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Hãy cập nhật giá/tồn kho trên từng SKU, không sửa tổng sản phẩm");
         }
-        if (request.getStatus() == ProductStatus.ACTIVE && product.getSkus().isEmpty()) {
+        if (request.getStatus() == ProductStatus.ACTIVE && product.getSkus().stream().noneMatch(sku -> !sku.isPaused())) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Cần thêm SKU trước khi mở bán");
         }
         if (request.getRating() != null) throw new AppException(ErrorCode.INVALID_REQUEST, "Điểm đánh giá không được nhập thủ công");

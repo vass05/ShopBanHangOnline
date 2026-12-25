@@ -1,3 +1,7 @@
+## Sprint 2 · Gian hàng và tồn kho — 25/12/2026
+
+Nhánh `feat/seller-shop-inventory` thêm hồ sơ shop riêng và công khai, tạm nghỉ bán, tải ảnh vào volume uploads, album, tạm ngừng SKU, cảnh báo và lịch sử kho theo shop. [Bàn giao](sprints/seller-shop-inventory.md).
+
 ## Sửa nghiệp vụ đặt hàng và thanh toán — 25/12/2026
 
 Nhánh `fix/checkout-order-lifecycle` kiểm tra báo giá và trạng thái seller, lưu gói giao hàng, giới hạn phiên VNPAY và hoàn kho khi hết hạn. Admin đối soát COD bằng chứng từ tại `/dashboard`. [Chi tiết và điều kiện triển khai](sprints/checkout-order-lifecycle.md).

@@ -7,6 +7,11 @@ import com.helishop.core.common.exception.AppException;
 import com.helishop.core.common.exception.ErrorCode;
 import com.helishop.core.modules.user.dto.OpenShopRequest;
 import com.helishop.core.modules.user.dto.ShopResponse;
+import com.helishop.core.modules.user.dto.ShopSettings;
+import com.helishop.core.modules.user.dto.Storefront;
+import com.helishop.core.modules.product.repository.ProductRepository;
+import com.helishop.core.modules.product.service.ProductStockChanged;
+import com.helishop.core.modules.media.service.SellerImages;
 import com.helishop.core.modules.user.entity.Shop;
 import com.helishop.core.modules.user.entity.User;
 import com.helishop.core.modules.user.repository.ShopRepository;
@@ -21,6 +26,48 @@ import org.springframework.transaction.annotation.Transactional;
 public class ShopService {
     private final ShopRepository shops;
     private final UserRepository users;
+    private final ProductRepository products;
+    private final org.springframework.context.ApplicationEventPublisher events;
+
+    @Transactional(readOnly = true)
+    public Storefront storefront(Long id) {
+        Shop s = shops.findById(id).filter(shop -> shop.getStatus() == ShopStatus.ACTIVE
+                && shop.getOwner().getRole() == UserRole.ROLE_SELLER && shop.getOwner().getStatus() == UserStatus.ACTIVE)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Gian hàng không hoạt động"));
+        return new Storefront(id, s.getShopName(), s.getDescription(), s.getLogoUrl(), s.getBannerUrl(), s.isPaused());
+    }
+
+    @Transactional
+    public ShopResponse update(Long ownerId, ShopSettings request) {
+        requireSeller(users.findByIdWithLock(ownerId).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED)));
+        Shop shop = shops.findByOwnerId(ownerId).orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (shop.getStatus() != ShopStatus.ACTIVE) throw new AppException(ErrorCode.UNAUTHORIZED);
+        if (request.revision() != shop.getRevision()) {
+            throw new AppException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT, "Gian hàng đã thay đổi. Vui lòng tải lại trước khi sửa");
+        }
+        String name = request.shopName().strip();
+        if (name.length() < 3) throw new AppException(ErrorCode.INVALID_REQUEST, "Tên gian hàng cần ít nhất 3 ký tự");
+        if (!name.equalsIgnoreCase(shop.getShopName()) && shops.existsByShopNameIgnoreCase(name)) {
+            throw new AppException(ErrorCode.SHOP_NAME_TAKEN);
+        }
+        boolean refresh = !name.equals(shop.getShopName()) || shop.isPaused() != request.paused();
+        shop.setShopName(name);
+        shop.setDescription(clean(request.description()));
+        shop.setLogoUrl(SellerImages.url(request.logoUrl()));
+        shop.setBannerUrl(SellerImages.url(request.bannerUrl()));
+        shop.setPickupAddress(clean(request.pickupAddress()));
+        shop.setReturnAddress(clean(request.returnAddress()));
+        shop.setPaused(request.paused());
+        shop.setRevision(shop.getRevision() + 1);
+        try { shops.saveAndFlush(shop); }
+        catch (DataIntegrityViolationException ex) { throw new AppException(ErrorCode.SHOP_NAME_TAKEN); }
+        if (refresh) events.publishEvent(new ProductStockChanged(products.idsForShop(shop.getId())));
+        return response(shop);
+    }
+
+    private String clean(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
 
     @Transactional(readOnly = true)
     public ShopResponse mine(Long ownerId) {
@@ -60,6 +107,8 @@ public class ShopService {
     private ShopResponse response(Shop shop) {
         return ShopResponse.builder().id(shop.getId()).ownerId(shop.getOwner().getId())
                 .shopName(shop.getShopName()).description(shop.getDescription()).logoUrl(shop.getLogoUrl())
+                .pickupAddress(shop.getPickupAddress()).returnAddress(shop.getReturnAddress())
+                .paused(shop.isPaused()).revision(shop.getRevision())
                 .bannerUrl(shop.getBannerUrl()).status(shop.getStatus()).createdAt(shop.getCreatedAt()).build();
     }
 }

@@ -35,6 +35,7 @@ public class CheckoutService {
     private final ProductSkuRepository skus;
     private final ProductRepository products;
     private final VoucherRepository vouchers;
+    private final com.helishop.core.modules.product.repository.StockMovementRepository ledger;
     private final OrderRepository orders;
     private final CheckoutReceiptRepository receipts;
     private final OrderService orderService;
@@ -50,7 +51,7 @@ public class CheckoutService {
         return price(request, loaded, voucher(request, false));
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public List<OrderResponse> checkout(Long userId, CheckoutBatchRequest request, String requestKey) {
         if (requestKey == null || !requestKey.matches("[A-Za-z0-9_-]{16,80}")) throw invalid("Mã chống đặt trùng không hợp lệ");
         var customer = users.findByIdWithLock(userId)
@@ -92,6 +93,7 @@ public class CheckoutService {
             for (var item : group.items()) {
                 ProductSku sku = locked.get(item.skuId());
                 sku.setStockQuantity(sku.getStockQuantity() - item.quantity());
+                ledger.record(sku, -item.quantity(), "ORDER", order.getOrderCode());
                 var product = lockedProducts.get(sku.getProduct().getId());
                 if (product.getStockQuantity() != null) product.setStockQuantity(Math.max(0, product.getStockQuantity() - item.quantity()));
                 order.getItems().add(OrderItem.builder().order(order).productSku(sku).quantity(item.quantity())

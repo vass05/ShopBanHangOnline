@@ -10,4 +10,5 @@ public record SellerProductRequest(
         @NotNull @Positive Long categoryId,
         @Size(max = 10000) String description,
         @Size(max = 500) String mainImageUrl,
-        @NotNull ProductStatus status) {}
+        @NotNull ProductStatus status,
+        @Size(max = 8) java.util.List<@NotBlank @Size(max = 500) String> gallery) {}

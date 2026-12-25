@@ -44,6 +44,7 @@ class OrderStatusAndReturnIntegrationTest {
     @Mock
     private ProductRepository productRepository;
 
+    @org.mockito.Mock private com.helishop.core.modules.product.repository.StockMovementRepository ledger;
     @InjectMocks
     private OrderService orderService;
 

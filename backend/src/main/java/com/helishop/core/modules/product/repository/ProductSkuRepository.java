@@ -13,6 +13,9 @@ import java.util.Optional;
 @Repository
 public interface ProductSkuRepository extends JpaRepository<ProductSku, Long> {
 
+    @Query("select s from ProductSku s join fetch s.product p where p.shop.id = :shop and s.paused = false and s.stockQuantity <= 5 order by s.stockQuantity,s.id")
+    org.springframework.data.domain.Page<ProductSku> lowStock(@Param("shop") Long shop, org.springframework.data.domain.Pageable pageable);
+
     Optional<ProductSku> findBySkuCode(String skuCode);
 
     Optional<ProductSku> findBySkuCodeIgnoreCase(String skuCode);
