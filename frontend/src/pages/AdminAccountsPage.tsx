@@ -16,7 +16,7 @@ export function AdminAccountsPage() {
   const { user, refreshToken } = useAuthStore();
   return <div className="min-h-screen flex flex-col bg-slate-50"><Header />
     <main className="w-full max-w-6xl mx-auto px-4 py-8 flex-1 space-y-5">
-      <Link to="/" className="text-sky-700">Trang chủ</Link><h1 className="text-2xl font-bold text-slate-900">Quản lý tài khoản</h1>
+      <Link to="/" className="text-sky-700">Trang chủ</Link><Link className="ml-4 text-sky-700" to="/dashboard">Tổng quan toàn sàn</Link><h1 className="text-2xl font-bold text-slate-900">Quản lý tài khoản</h1>
       {user?.role !== "ROLE_ADMIN" ? <p role="alert">Chức năng dành cho quản trị viên.</p> : <AccountList key={refreshToken} />}
     </main><Footer /></div>;
 }

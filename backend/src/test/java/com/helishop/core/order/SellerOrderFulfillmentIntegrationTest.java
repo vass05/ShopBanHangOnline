@@ -205,6 +205,49 @@ class SellerOrderFulfillmentIntegrationTest {
         assertThat(orders.findById(order.getId()).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
     }
 
+    @Test void salesScopeAndClosedPaymentAreIsolatedEvenWithForgedShopParameter() throws Exception {
+        var paid = order(skuId, PaymentMethod.VNPAY);
+        var closed = order(skuId, PaymentMethod.VNPAY);
+        var foreign = order(otherSkuId, PaymentMethod.VNPAY);
+        var delivered = order();
+        paymentState(paid.getId(), PaymentStatus.PAID, null);
+        paymentState(closed.getId(), PaymentStatus.PAID, null);
+        paymentState(foreign.getId(), PaymentStatus.PAID, null);
+        jdbc.update("update orders set order_status='CANCELLED' where id=?", closed.getId());
+        jdbc.update("update orders set order_status='DELIVERED' where id=?", delivered.getId());
+        var today = OrderPaymentPolicy.now().toLocalDate();
+        jdbc.update("update orders set created_at=? where shop_id=?", today.atStartOfDay(), shop.getId());
+        var previous = order();
+        jdbc.update("update orders set created_at=? where id=?", today.minusDays(7).atTime(23,59), previous.getId());
+        mvc.perform(get("/api/v1/dashboard").header("Authorization", token(seller))
+                        .param("shopId", foreign.getShopId().toString()).param("days","7"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.orders").value(3))
+                .andExpect(jsonPath("$.data.paidOrders").value(1)).andExpect(jsonPath("$.data.paidAmount").value(230000))
+                .andExpect(jsonPath("$.data.statuses.CANCELLED").value(1))
+                .andExpect(jsonPath("$.data.daily.length()").value(7)).andExpect(jsonPath("$.data.daily[6].orders").value(3))
+                .andExpect(jsonPath("$.data.operations.closedPaid").value(1))
+                .andExpect(jsonPath("$.data.operations.awaitingCod").value(1))
+                .andExpect(jsonPath("$.data.operations.codAmount").value(230000))
+                .andExpect(jsonPath("$.data.topProducts.length()").value(1))
+                .andExpect(jsonPath("$.data.topProducts[0].quantity").value(2))
+                .andExpect(jsonPath("$.data.platform").doesNotExist());
+        mvc.perform(get("/api/v1/dashboard").header("Authorization",token(seller)).param("days","30"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.orders").value(4));
+        mvc.perform(get("/api/v1/dashboard").header("Authorization",token(user(UserRole.ROLE_ADMIN))).param("days","90"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.platform.shops").isNumber())
+                .andExpect(jsonPath("$.data.daily.length()").value(90));
+    }
+
+    @Test void rejectsUnsupportedDashboardUsersAndPeriods() throws Exception {
+        mvc.perform(get("/api/v1/dashboard")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/dashboard").header("Authorization",token(buyer))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/dashboard").header("Authorization",token(user(UserRole.ROLE_SELLER)))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/dashboard").header("Authorization",token(seller)).param("days","99")).andExpect(status().isBadRequest());
+        shop.setStatus(ShopStatus.BANNED);
+        shops.saveAndFlush(shop);
+        mvc.perform(get("/api/v1/dashboard").header("Authorization",token(seller))).andExpect(status().isForbidden());
+    }
+
     @Test void blockedOwnerCannotReceiveOrdersEvenWhenShopIsActive() throws Exception {
         var input = CheckoutBatchRequest.builder().addressId(addressId).paymentMethod(PaymentMethod.COD)
                 .items(List.of(CheckoutRequest.ItemRequest.builder().skuId(skuId).quantity(1).build())).build();

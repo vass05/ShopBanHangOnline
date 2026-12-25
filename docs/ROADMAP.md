@@ -1,3 +1,7 @@
+## Sprint 3 · Dashboard seller và admin — 25/12/2026
+
+Đã có báo cáo 7, 30 và 90 ngày ở `/dashboard`, cảnh báo tồn kho, việc cần xử lý và đối soát COD. [Bàn giao Sprint 3](sprints/sales-dashboards.md). Tiếp theo ưu tiên quản trị voucher và điều kiện áp dụng theo shop.
+
 ## Sprint 2 · Gian hàng và tồn kho — 25/12/2026
 
 Nhánh `feat/seller-shop-inventory` thêm hồ sơ shop riêng và công khai, tạm nghỉ bán, tải ảnh vào volume uploads, album, tạm ngừng SKU, cảnh báo và lịch sử kho theo shop. [Bàn giao](sprints/seller-shop-inventory.md).
@@ -6,7 +10,7 @@ Nhánh `feat/seller-shop-inventory` thêm hồ sơ shop riêng và công khai, t
 
 Nhánh `fix/checkout-order-lifecycle` kiểm tra báo giá và trạng thái seller, lưu gói giao hàng, giới hạn phiên VNPAY và hoàn kho khi hết hạn. Admin đối soát COD bằng chứng từ tại `/dashboard`. [Chi tiết và điều kiện triển khai](sprints/checkout-order-lifecycle.md).
 
-Phần tiếp theo gồm quản lý shop và ảnh sản phẩm, báo cáo admin/seller, quản trị voucher, vận đơn, hoàn tiền, thanh toán gộp và thanh toán cho seller. Xem thêm danh sách trong tài liệu bàn giao.
+Sprint 2 và 3 đã bổ sung quản lý shop, ảnh sản phẩm và báo cáo. Các phần còn lại gồm quản trị voucher, vận đơn, hoàn tiền, thanh toán gộp và chi trả cho seller.
 
 ## Giao diện đăng nhập và đăng ký — 19/11/2026
 

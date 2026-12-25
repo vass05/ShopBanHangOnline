@@ -1,3 +1,7 @@
+## Sprint 3 · Dashboard seller và admin — 25/12/2026
+
+Nhánh `feat/sales-dashboards` dùng GET `/api/v1/dashboard?days=7`. Backend xác định phạm vi theo tài khoản. Ngày báo cáo là ngày tạo đơn theo giờ Việt Nam. Tổng đã trả loại đơn hủy và trả hàng, gồm phí giao hàng và chưa trừ phí sàn. Việc cần xử lý tính cả ngoài kỳ. [Quy tắc và kiểm thử](sprints/sales-dashboards.md).
+
 ## Sprint 2 · Gian hàng và tồn kho — 25/12/2026
 
 Nhánh `feat/seller-shop-inventory` thêm hồ sơ shop riêng và công khai, tạm nghỉ bán, tải ảnh vào volume uploads, album, tạm ngừng SKU, cảnh báo và lịch sử kho theo shop. [Bàn giao](sprints/seller-shop-inventory.md).

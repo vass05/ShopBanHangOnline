@@ -165,8 +165,8 @@ export const Header: React.FC = () => {
                       <Package className="w-4 h-4 text-sky-600" />
                       <span>Đơn mua của tôi</span>
                     </Link>
-                    {user?.role === "ROLE_ADMIN" && <Link to="/dashboard" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2 px-3 py-2 hover:bg-sky-50 hover:text-sky-600">
-                      <Store className="w-4 h-4 text-sky-600" /><span>Đối soát COD</span>
+                    {(user?.role === "ROLE_ADMIN" || user?.role === "ROLE_SELLER") && <Link to="/dashboard" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2 px-3 py-2 hover:bg-sky-50 hover:text-sky-600">
+                      <Store className="w-4 h-4 text-sky-600" /><span>{user.role === "ROLE_ADMIN" ? "Tổng quan toàn sàn" : "Tổng quan bán hàng"}</span>
                     </Link>}
                     {user?.role === "ROLE_ADMIN" && <Link to="/admin/users" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2 px-3 py-2 hover:bg-sky-50 hover:text-sky-600">
                       <Store className="w-4 h-4 text-sky-600" /><span>Quản lý tài khoản</span>
@@ -213,12 +213,12 @@ export const Header: React.FC = () => {
       <div className="ocean-gradient text-white py-3.5 px-4 sm:px-8">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 lg:gap-8">
           {/* Logo Brand */}
-          <HeliShopLogo size="md" variant="on-dark" showBadge badgeText="Mall" />
+          <HeliShopLogo size="md" variant="on-dark" showBadge badgeText="Mall" compactOnMobile />
 
           {/* Large Central Search with Autocomplete */}
-          <div className="flex-1 max-w-2xl relative" ref={searchRef}>
+          <div className="flex-1 min-w-0 max-w-2xl relative" ref={searchRef}>
             <form onSubmit={handleSearchSubmit} className="flex items-center bg-white rounded-xl shadow-inner p-1">
-              <div className="pl-3 pr-2 text-slate-400">
+              <div className="hidden sm:block pl-3 pr-2 text-slate-400">
                 <Search className="w-5 h-5" />
               </div>
               <input
@@ -230,13 +230,14 @@ export const Header: React.FC = () => {
                   setShowAutocomplete(true);
                 }}
                 onFocus={() => setShowAutocomplete(true)}
-                className="w-full bg-transparent text-slate-800 text-sm placeholder:text-slate-400 focus:outline-none py-1.5"
+                className="min-w-0 w-full pl-2 sm:pl-0 bg-transparent text-slate-800 text-sm placeholder:text-slate-400 focus:outline-none py-1.5"
               />
               <button
                 type="submit"
-                className="bg-[#0284C7] hover:bg-[#0369A1] text-white px-5 py-2 rounded-lg font-semibold text-sm transition-colors shrink-0 flex items-center gap-1 shadow-sm"
+                className="bg-[#0284C7] hover:bg-[#0369A1] text-white px-3 sm:px-5 py-2 rounded-lg font-semibold text-sm transition-colors shrink-0 flex items-center gap-1 shadow-sm"
               >
-                <span>Tìm kiếm</span>
+                <Search className="sm:hidden w-5 h-5" aria-hidden="true" />
+                <span className="sr-only sm:not-sr-only">Tìm kiếm</span>
               </button>
             </form>
 

@@ -5,6 +5,7 @@ interface HeliShopLogoProps {
   size?: "sm" | "md" | "lg";
   variant?: "on-dark" | "on-light";
   showBadge?: boolean;
+  compactOnMobile?: boolean;
   badgeText?: string;
   className?: string;
 }
@@ -13,6 +14,7 @@ export const HeliShopLogo: React.FC<HeliShopLogoProps> = ({
   size = "md",
   variant = "on-dark",
   showBadge = true,
+  compactOnMobile = false,
   badgeText = "Mall",
   className = "",
 }) => {
@@ -49,7 +51,7 @@ export const HeliShopLogo: React.FC<HeliShopLogoProps> = ({
       </div>
 
       {/* Brand Typography & Badge */}
-      <div className="flex items-center gap-1.5">
+      <div className={`${compactOnMobile ? "hidden sm:flex" : "flex"} items-center gap-1.5`}>
         <span className={`${textSizes[size]} font-black tracking-tight ${textColor} drop-shadow-sm transition-colors`}>
           Heli<span className={accentColor}>Shop</span>
         </span>

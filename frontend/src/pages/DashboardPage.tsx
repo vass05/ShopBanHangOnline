@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { isAxiosError } from "axios";
+import { SalesReport } from "@/components/SalesReport";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { formatVND } from "@/lib/formatters";
@@ -13,18 +14,25 @@ const message = (err: unknown) => isAxiosError(err) && typeof err.response?.data
 
 export function DashboardPage() {
   const { user, refreshToken } = useAuthStore();
-  if (user?.role === "ROLE_SELLER") return <Navigate to="/seller/shop" replace />;
-  if (user?.role !== "ROLE_ADMIN") return <Navigate to="/orders" replace />;
-  return <div className="min-h-screen flex flex-col bg-slate-50"><Header />
-    <main className="w-full max-w-5xl mx-auto px-4 py-8 flex-1 space-y-5">
-      <Link to="/admin/users" className="text-sky-700">Quản lý tài khoản</Link>
-      <h1 className="text-2xl font-bold">Đối soát COD</h1>
-      <p>Chỉ xác nhận khi đã nhận đủ tiền. Mỗi đơn đã giao cần một mã chứng từ riêng.</p>
-      <SettlementList key={refreshToken} />
+  const [revision, setRevision] = useState(0);
+  const admin = user?.role === "ROLE_ADMIN";
+  if (!admin && user?.role !== "ROLE_SELLER") return <Navigate to="/orders" replace />;
+  return <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900"><Header />
+    <main className="w-full max-w-6xl mx-auto px-4 py-8 flex-1 space-y-5">
+      <nav className="flex flex-wrap gap-4 text-sm text-sky-700 font-semibold">
+        {admin ? <><Link to="/admin/users">Quản lý tài khoản</Link><a href="#cod">Đối soát COD</a></> :
+          <><Link to="/seller/shop">Gian hàng của tôi</Link><Link to="/seller/products">Sản phẩm &amp; SKU</Link><Link to="/seller/orders">Đơn bán</Link></>}
+      </nav>
+      <SalesReport key={refreshToken} admin={admin} revision={revision} />
+      {admin && <section id="cod" className="pt-4 space-y-4 scroll-mt-32">
+        <h2 className="text-xl font-bold">Đối soát COD</h2>
+        <p>Chỉ xác nhận khi đã nhận đủ tiền. Mỗi đơn đã giao cần một mã chứng từ riêng.</p>
+        <SettlementList key={refreshToken} onSettled={() => setRevision(n => n+1)} />
+      </section>}
     </main><Footer /></div>;
 }
 
-function SettlementList() {
+function SettlementList({onSettled}: {onSettled: () => void}) {
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<CodOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,6 +60,7 @@ function SettlementList() {
     try {
       const result = await codService.confirm(row.orderCode, String(form.get("reference")).trim(), amount);
       if (!result.settled) throw new Error();
+      onSettled();
       setSuccess(`Đã đối soát đơn ${row.orderCode}.`);
       setRevision(value => value + 1);
     } catch (err) { setError(message(err)); }

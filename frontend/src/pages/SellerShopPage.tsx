@@ -90,6 +90,7 @@ export function SellerShopPage() {
         </section> : shop ? <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
           <p role="status" className="flex items-center gap-2 text-emerald-700"><CheckCircle2 className="w-5 h-5" />Gian hàng đã được lưu</p>
           <h2 className="text-xl font-bold text-slate-900 break-words">{shop.shopName}</h2>
+          {shop.status === "ACTIVE" && <Link to="/dashboard" className="block font-semibold text-sky-700">Tổng quan bán hàng →</Link>}
           {shop.status === "ACTIVE" && <Link to="/seller/products" className="inline-block bg-sky-600 text-white rounded-xl px-4 py-2">Quản lý sản phẩm &amp; SKU</Link>}
           {shop.status === "ACTIVE" && <Link to="/seller/orders" className="inline-block ml-3 border border-sky-600 text-sky-700 rounded-xl px-4 py-2">Xử lý đơn bán</Link>}
           {shop.status === "ACTIVE" && <ShopSettings key={shop.id + "-" + shop.revision} shop={shop} saved={setShop} reload={() => setRetry(v => v + 1)} />}

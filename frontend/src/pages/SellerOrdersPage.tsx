@@ -50,7 +50,7 @@ export function SellerOrdersPage() {
   const selected = params.get("order");
   return <div className="min-h-screen bg-slate-50 flex flex-col"><Header />
     <main className="w-full max-w-6xl mx-auto px-4 py-8 flex-1 space-y-5">
-      <nav className="flex flex-wrap gap-4 text-sky-700"><Link to="/seller/shop">Gian hàng của tôi</Link><Link to="/seller/products">Sản phẩm &amp; SKU</Link><Link to="/seller/orders">Đơn bán</Link></nav>
+      <nav className="flex flex-wrap gap-4 text-sky-700"><Link to="/dashboard">Tổng quan bán hàng</Link><Link to="/seller/shop">Gian hàng của tôi</Link><Link to="/seller/products">Sản phẩm &amp; SKU</Link><Link to="/seller/orders">Đơn bán</Link></nav>
       <h1 className="text-2xl font-bold text-slate-900">Xử lý đơn bán</h1>
       {!seller ? <p role="alert">Chức năng dành cho tài khoản người bán.</p> : loading ? <p role="status">Đang tải gian hàng...</p>
         : error ? <div className="space-y-3"><p role="alert" className="text-red-700">{error}</p><button className={buttonClass} onClick={() => setRetry(value => value + 1)}>Thử lại</button></div>
