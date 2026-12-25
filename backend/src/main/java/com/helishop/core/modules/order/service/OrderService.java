@@ -45,6 +45,8 @@ public class OrderService {
         User customer = userRepository.findById(customerId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
+        if (customer.getStatus() != com.helishop.core.common.constants.UserStatus.ACTIVE) throw new AppException(ErrorCode.UNAUTHORIZED);
+        BigDecimal fee = CheckoutPolicy.shippingFee(request.getPaymentMethod(), "standard");
         // Keep the legacy checkout compatible with seller SKU edits and batch checkout.
         var lockedSkus = new java.util.TreeMap<Long, ProductSku>();
         for (var item : request.getItems()) {
@@ -60,7 +62,8 @@ public class OrderService {
         lockedSkus.values().stream().filter(sku -> sku.getProduct() != null).map(sku -> sku.getProduct().getId()).distinct().sorted()
                 .forEach(id -> lockedProducts.put(id, productRepository.findByIdWithLock(id).orElse(null)));
 
-        String orderCode = "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        CheckoutPolicy.requireSellable(lockedSkus.values(), userRepository, true);
+        String orderCode = "ORD-" + UUID.randomUUID().toString().toUpperCase(java.util.Locale.ROOT);
         BigDecimal totalAmount = BigDecimal.ZERO;
 
         List<OrderItem> orderItems = new ArrayList<>();
@@ -73,7 +76,8 @@ public class OrderService {
                 .shippingAddressSnapshot(request.getShippingAddressSnapshot())
                 .note(request.getNote())
                 .discountAmount(BigDecimal.ZERO)
-                .shippingFee(BigDecimal.ZERO)
+                .shippingMethod("standard").shippingFee(fee)
+                .paymentExpiresAt(OrderPaymentPolicy.deadline(request.getPaymentMethod()))
                 .build();
 
         for (CheckoutRequest.ItemRequest itemReq : request.getItems()) {
@@ -82,11 +86,6 @@ public class OrderService {
             }
             // Khóa bi quan trên SKU: Các request đồng thời cạnh tranh sẽ xếp hàng chờ
             ProductSku sku = lockedSkus.get(itemReq.getSkuId());
-
-            if (sku.getProduct() != null && (sku.getProduct().getStatus() != com.helishop.core.common.constants.ProductStatus.ACTIVE
-                    || (sku.getProduct().getShop() != null && sku.getProduct().getShop().getStatus() != com.helishop.core.common.constants.ShopStatus.ACTIVE))) {
-                throw new AppException(ErrorCode.INVALID_REQUEST, "Sản phẩm hoặc gian hàng ngừng bán");
-            }
 
             if (sku.getProduct() != null && sku.getProduct().getShop() != null) {
                 var shop = sku.getProduct().getShop();
@@ -133,7 +132,7 @@ public class OrderService {
         }
 
         order.setTotalAmount(totalAmount);
-        order.setFinalAmount(totalAmount);
+        order.setFinalAmount(totalAmount.add(fee));
         order.setItems(orderItems);
 
         Order savedOrder = orderRepository.save(order);
@@ -253,7 +252,9 @@ public class OrderService {
                 .orderStatus(order.getOrderStatus())
                 .paymentStatus(order.getPaymentStatus())
                 .paymentMethod(order.getPaymentMethod())
-                .paymentExpiresAt(order.getPaymentExpiresAt())
+                .shippingMethod(order.getShippingMethod())
+                .paymentExpiresAt(OrderPaymentPolicy.expiresAt(order))
+                .canCancel(OrderPaymentPolicy.canCancel(order)).canPay(OrderPaymentPolicy.canPay(order))
                 .shippingAddressSnapshot(order.getShippingAddressSnapshot())
                 .note(order.getNote())
                 .createdAt(order.getCreatedAt())

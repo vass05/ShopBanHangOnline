@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID, randomInt } from 'node:crypto';
-import { register, login, data, authorization, addAddress, checkout, signedPayment } from './helpers.mjs';
+import { register, login, data, authorization, addAddress, checkout, signedPayment, sql } from './helpers.mjs';
 
 async function fixture(request, method = 'COD') {
   const seller = await register(request,'fulfillment-seller','ROLE_SELLER');
@@ -23,6 +23,58 @@ async function clickAction(page,label,status) {
 }
 async function actualStock(request,productId) { return (await data(await request.get(`/api/v1/products/${productId}`))).stockQuantity; }
 const callback = order => signedPayment(order,{vnp_TransactionNo:String(Date.now())+String(randomInt(10000,99999))});
+
+test('active VNPAY link blocks duplicate payments and expiry releases stock for a Tokyo browser', async ({browser, request, baseURL}) => {
+  const f = await fixture(request, 'VNPAY');
+  const options = { headers: authorization(f.buyer), data: { orderCode: f.order.orderCode } };
+  await data(await request.post('/api/v1/payments/create-vnpay-url', options));
+  expect((await request.post('/api/v1/payments/create-vnpay-url', options)).status()).toBe(409);
+  const current = await data(await request.get('/api/v1/orders/' + f.order.id, {headers: options.headers}));
+  expect(current.paymentExpiresAt).toMatch(/\+07:00$/);
+  expect(current.canCancel).toBe(false);
+  const context = await browser.newContext({baseURL, timezoneId:'Asia/Tokyo'});
+  try {
+    const page = await context.newPage();
+    await login(page, f.buyer);
+    await page.goto('/orders');
+    const article = page.locator('article').filter({hasText:f.order.orderCode});
+    await expect(article).toContainText('Hạn thanh toán');
+    await expect(article.getByRole('button',{name:'Hủy đơn'})).toHaveCount(0);
+    await expect(article.getByRole('button',{name:'Thanh toán',exact:true})).toHaveCount(0);
+    sql(`UPDATE orders SET payment_expires_at='2020-01-01 00:00:00' WHERE id=${Number(f.order.id)};`);
+    await page.reload();
+    await expect(article).toContainText('Đã hủy', {timeout:55000});
+    expect(await actualStock(request,f.product.id)).toBe(10);
+  } finally { await context.close(); }
+});
+
+test('admin records a delivered COD receipt and the buyer sees payment', async ({page,request}) => {
+  const f = await fixture(request);
+  for (const [from,to] of [['PENDING','CONFIRMED'],['CONFIRMED','PROCESSING'],['PROCESSING','SHIPPING'],['SHIPPING','DELIVERED']]) {
+    await data(await change(request,f.seller,f.order,from,to));
+  }
+  const account = await register(request,'cod-admin');
+  sql(`UPDATE users SET role='ROLE_ADMIN' WHERE id=${Number(account.userId)} AND email='${account.email}';`);
+  const manager = await data(await request.post('/api/v1/auth/login',{data:{email:account.email,password:account.password}}));
+  await login(page,{...manager,password:account.password});
+  await page.goto('/dashboard');
+  const form = page.locator('form').filter({hasText:f.order.orderCode});
+  await expect(page.getByRole('heading',{name:'Đối soát COD'})).toBeVisible();
+  await expect(page.locator('form').filter({hasText:'Xác nhận đã thu'}).first()).toBeVisible();
+  while (!await form.count() && await page.getByRole('button',{name:'Trang sau'}).isEnabled()) {
+    const next = page.waitForResponse(r => r.url().includes('/admin/cod?'));
+    await page.getByRole('button',{name:'Trang sau'}).click();
+    await next;
+    await expect(page.locator('form').filter({hasText:'Xác nhận đã thu'}).first()).toBeVisible();
+  }
+  await form.getByLabel('Mã chứng từ').fill(randomUUID());
+  await form.getByLabel('Thực nhận (đ)').fill(String(f.order.finalAmount));
+  page.once('dialog',dialog => dialog.accept());
+  await form.getByRole('button',{name:'Xác nhận đã thu'}).click();
+  await expect(page.getByRole('status').filter({hasText:'Đã đối soát'})).toBeVisible();
+  const actual = await data(await request.get('/api/v1/orders/' + f.order.id,{headers:authorization(f.buyer)}));
+  expect(actual.paymentStatus).toBe('PAID');
+});
 
 test('seller confirms, packs and hands over only own COD order; buyer sees saved states without invented payment', async ({page,request,browser,baseURL},testInfo) => {
   const f = await fixture(request); const foreign = await fixture(request);

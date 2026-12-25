@@ -35,4 +35,13 @@ public interface OrderRepository extends JpaRepository<Order, Long>, org.springf
 
     @EntityGraph(attributePaths = {"orderItems", "orderItems.productSku", "orderItems.productSku.product"})
     List<Order> findByShopId(Long shopId);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select o.id from Order o where o.paymentMethod = 'VNPAY'
+            and o.orderStatus in ('PENDING','CONFIRMED')
+            and o.paymentStatus in ('UNPAID','FAILED','PENDING')
+            and o.paymentExpiresAt <= :now order by o.paymentExpiresAt, o.id
+            """)
+    List<Long> expiredIds(@org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now,
+                          org.springframework.data.domain.Pageable limit);
 }

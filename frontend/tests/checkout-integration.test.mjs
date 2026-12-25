@@ -9,13 +9,14 @@ let transport;
 axios.defaults.adapter = config => transport(config);
 const { checkoutAttemptKey, checkoutService } = await loadSource('services/checkoutService.ts');
 const { writeAuthSession } = await loadSource('lib/authSession.ts');
-const payload = { addressId: 5, shippingMethod: 'standard', paymentMethod: 'COD', items: [{ skuId: 10, quantity: 2 }] };
+const payload = { addressId: 5, shippingMethod: 'standard', paymentMethod: 'COD', quoteId: 'a'.repeat(64), items: [{ skuId: 10, quantity: 2 }] };
 test.beforeEach(() => values.clear());
 
 test('retry retains idempotency key, while another payload or account gets another key', () => {
   const key = checkoutAttemptKey(1, payload);
   assert.equal(checkoutAttemptKey(1, payload), key);
   assert.notEqual(checkoutAttemptKey(2, payload), key);
+  assert.notEqual(checkoutAttemptKey(1, { ...payload, quoteId: 'b'.repeat(64) }), key);
   assert.notEqual(checkoutAttemptKey(1, { ...payload, shippingMethod: 'express' }), key);
   assert.match(key, /^[a-f0-9]{32}$/);
 });
@@ -28,6 +29,7 @@ test('checkout sends real SKU quantities and idempotency header and uses only se
     assert.equal(config.headers['Idempotency-Key'], 'checkout-request-0001');
     const data = JSON.parse(config.data);
     assert.deepEqual(data.items, [{ skuId: 10, quantity: 2 }]);
+    assert.equal(data.quoteId, payload.quoteId);
     assert.equal(data.totalAmount, undefined);
     assert.equal(data.customerId, undefined);
     return { config, status: 201, statusText: 'Created', headers: {}, data: { data: actual } };

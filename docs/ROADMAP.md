@@ -1,3 +1,9 @@
+## Sửa nghiệp vụ đặt hàng và thanh toán — 25/12/2026
+
+Nhánh `fix/checkout-order-lifecycle` kiểm tra báo giá và trạng thái seller, lưu gói giao hàng, giới hạn phiên VNPAY và hoàn kho khi hết hạn. Admin đối soát COD bằng chứng từ tại `/dashboard`. [Chi tiết và điều kiện triển khai](sprints/checkout-order-lifecycle.md).
+
+Phần tiếp theo gồm quản lý shop và ảnh sản phẩm, báo cáo admin/seller, quản trị voucher, vận đơn, hoàn tiền, thanh toán gộp và thanh toán cho seller. Xem thêm danh sách trong tài liệu bàn giao.
+
 ## Giao diện đăng nhập và đăng ký — 19/11/2026
 
 Nhánh `feat/streamlined-auth-layout` dùng khung HeliShop gọn cho login/register, tách đăng ký Gmail thành bước gửi mã và bước xác nhận. Giữ Google, duy trì đăng nhập, tài khoản cũ và lựa chọn buyer/seller. Dọn tệp Vite trùng mặc định và gỡ container integration local, giữ volume. Kiểm tra TypeScript, backend/frontend, browser và CI trước khi merge. [Bàn giao](sprints/streamlined-auth-layout.md).

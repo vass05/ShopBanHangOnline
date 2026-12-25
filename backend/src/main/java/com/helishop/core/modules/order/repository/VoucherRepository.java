@@ -12,6 +12,10 @@ public interface VoucherRepository extends JpaRepository<Voucher, Long> {
     Optional<Voucher> findByVoucherCode(String code);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from Voucher v where v.id = :id")
+    Optional<Voucher> findByIdWithLock(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from Voucher v where v.voucherCode = :code")
     Optional<Voucher> findByCodeWithLock(@Param("code") String code);
 }

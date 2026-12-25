@@ -34,6 +34,8 @@ export const CheckoutPage: React.FC = () => {
   const [error, setError] = useState("");
   const [created, setCreated] = useState<OrderDto[]>([]);
   const [retry, setRetry] = useState(0);
+  const [requote, setRequote] = useState(0);
+  const [priceNotice, setPriceNotice] = useState("");
   const payload = useMemo<CheckoutPayload>(() => ({ addressId, shippingMethod, paymentMethod,
     voucherCode: voucherCode || undefined, note: note || undefined,
     items: selected.map(item => ({ skuId: item.skuId, quantity: item.quantity })).sort((a, b) => a.skuId - b.skuId),
@@ -61,20 +63,26 @@ export const CheckoutPage: React.FC = () => {
         .finally(() => { if (active) setQuoting(false); });
     }, 200);
     return () => { active = false; clearTimeout(timer); };
-  }, [payload, created.length, retry]);
+  }, [payload, created.length, retry, requote]);
 
   const placeOrder = async () => {
     if (!user || !quote || quoting || cartLoading || submitting || created.length) return;
     const session = readAuthSession()?.refreshToken;
     setSubmitting(true); setError("");
     try {
-      const orders = await checkoutService.create(payload, checkoutAttemptKey(user.id, payload));
+      const confirmed = { ...payload, quoteId: quote.quoteId };
+      const orders = await checkoutService.create(confirmed, checkoutAttemptKey(user.id, confirmed));
       if (readAuthSession()?.refreshToken !== session) return;
       setCreated(orders);
       sessionStorage.removeItem(`helishop-checkout-attempt:${user.id}`);
       if (!await fetchCart()) setError("Đơn đã được lưu, nhưng giỏ hàng chưa đồng bộ. Vui lòng kiểm tra đơn mua trước khi đặt lại.");
     } catch (error) {
-      if (readAuthSession()?.refreshToken === session) setError(failureMessage(error));
+      if (readAuthSession()?.refreshToken !== session) return;
+      if ((error as { response?: { status?: number } }).response?.status === 409) {
+        setQuote(null);
+        setPriceNotice("Đơn chưa được tạo. Vui lòng kiểm tra lại giá và tồn kho trước khi xác nhận.");
+        setRequote(value => value + 1);
+      } else setError(failureMessage(error));
     } finally { setSubmitting(false); }
   };
 
@@ -98,8 +106,8 @@ export const CheckoutPage: React.FC = () => {
         <h2 className="text-xl font-bold text-emerald-700">Đã tạo {created.length} đơn hàng</h2>
         <p>Đơn hàng đã được lưu. Đơn VNPAY chỉ được ghi nhận đã thanh toán sau khi máy chủ xác nhận.</p>
         {created.map(order => <div key={order.id} className="border rounded-xl p-4 flex flex-wrap justify-between gap-3">
-          <div><strong>{order.shopName}</strong><p className="font-mono text-sm">{order.orderCode}</p><p>{formatVND(Number(order.finalAmount))} · Chưa thanh toán</p></div>
-          {order.paymentMethod === "VNPAY" && <button disabled={submitting} onClick={() => void pay(order.orderCode)} className="bg-sky-600 text-white rounded-lg px-4 py-2 disabled:opacity-50">Thanh toán đơn này</button>}
+          <div><strong>{order.shopName}</strong><p className="font-mono text-sm">{order.orderCode}</p><p>{formatVND(Number(order.finalAmount))} · {order.paymentStatus === "PAID" ? "Đã thanh toán" : "Xem trạng thái tại Đơn mua"}</p></div>
+          {order.canPay && <button disabled={submitting} onClick={() => void pay(order.orderCode)} className="bg-sky-600 text-white rounded-lg px-4 py-2 disabled:opacity-50">Thanh toán đơn này</button>}
         </div>)}
         <Link to="/orders" className="text-sky-700 underline">Xem đơn mua của tôi</Link>
       </section> : user?.role !== "ROLE_CUSTOMER" ? <p>Vui lòng sử dụng tài khoản khách hàng để đặt mua.</p>
@@ -133,6 +141,7 @@ export const CheckoutPage: React.FC = () => {
           </div>
           <aside className={`${panel} h-fit lg:sticky lg:top-28`}>
             <h2 className="font-bold">Chi tiết thanh toán</h2>
+            {priceNotice && <p role="alert" className="text-amber-800">{priceNotice}</p>}
             <form className="flex gap-2" onSubmit={event => { event.preventDefault(); setVoucherCode(voucherInput.trim().toUpperCase()); }}>
               <input aria-label="Mã voucher" className={field} placeholder="Nhập mã voucher" value={voucherInput} onChange={event => setVoucherInput(event.target.value)} disabled={submitting} />
               <button disabled={submitting} className="text-sky-700 font-semibold">Áp dụng</button>

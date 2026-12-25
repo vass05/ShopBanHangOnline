@@ -205,12 +205,51 @@ class SellerOrderFulfillmentIntegrationTest {
         assertThat(orders.findById(order.getId()).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
     }
 
+    @Test void blockedOwnerCannotReceiveOrdersEvenWhenShopIsActive() throws Exception {
+        var input = CheckoutBatchRequest.builder().addressId(addressId).paymentMethod(PaymentMethod.COD)
+                .items(List.of(CheckoutRequest.ItemRequest.builder().skuId(skuId).quantity(1).build())).build();
+        input.setQuoteId(checkout.quote(buyer.getId(), input).quoteId());
+        seller.setStatus(UserStatus.BLOCKED);
+        users.saveAndFlush(seller);
+        assertThatThrownBy(() -> checkout.quote(buyer.getId(), input)).isInstanceOf(AppException.class);
+        assertThatThrownBy(() -> checkout.checkout(buyer.getId(), input, "blocked-seller-0001")).isInstanceOf(AppException.class);
+        var legacy = CheckoutRequest.builder().items(input.getItems()).shippingAddressSnapshot("Test").paymentMethod(PaymentMethod.COD).build();
+        mvc.perform(post("/api/v1/orders/checkout").header("Authorization", token(buyer))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(legacy))).andExpect(status().isBadRequest());
+        assertThat(skus.findById(skuId).orElseThrow().getStockQuantity()).isEqualTo(20);
+    }
+
+    @Test void codRequiresAdminProofAndExactAmountOnceAfterDelivery() throws Exception {
+        var admin = user(UserRole.ROLE_ADMIN);
+        var order = order();
+        String path = "/api/v1/admin/cod/" + order.getOrderCode();
+        String proof = json.writeValueAsString(Map.of("reference", "receipt-" + order.getId(), "amount", order.getFinalAmount()));
+        mvc.perform(post(path).header("Authorization", token(admin)).contentType(MediaType.APPLICATION_JSON).content(proof))
+                .andExpect(status().isBadRequest());
+        transition(order.getId(), OrderStatus.PENDING, OrderStatus.CONFIRMED, 200);
+        transition(order.getId(), OrderStatus.CONFIRMED, OrderStatus.PROCESSING, 200);
+        transition(order.getId(), OrderStatus.PROCESSING, OrderStatus.SHIPPING, 200);
+        transition(order.getId(), OrderStatus.SHIPPING, OrderStatus.DELIVERED, 200);
+        mvc.perform(get("/api/v1/admin/cod").header("Authorization", token(admin)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[*].orderCode").value(org.hamcrest.Matchers.hasItem(order.getOrderCode())));
+        mvc.perform(post(path).header("Authorization", token(seller)).contentType(MediaType.APPLICATION_JSON).content(proof))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).header("Authorization", token(admin)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("reference","wrong","amount",1)))).andExpect(status().isBadRequest());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post(path).header("Authorization", token(admin)).contentType(MediaType.APPLICATION_JSON).content(proof))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.settled").value(true));
+        }
+        assertThat(jdbc.queryForObject("select count(*) from payment_transactions where order_id=?", Integer.class, order.getId())).isOne();
+        assertThat(orders.findById(order.getId()).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
+    }
+
     @Test void livePaymentIntentBlocksCancelButExpiredIntentCanCancel() throws Exception {
         var order = order(skuId,PaymentMethod.VNPAY);
-        paymentState(order.getId(),PaymentStatus.PENDING,LocalDateTime.now().plusMinutes(10));
+        paymentState(order.getId(),PaymentStatus.PENDING,LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).plusMinutes(10));
         transition(order.getId(),OrderStatus.PENDING,OrderStatus.CANCELLED,400);
         assertThat(service.detail(seller.getId(),order.getId()).allowedStatuses()).doesNotContain(OrderStatus.CANCELLED);
-        paymentState(order.getId(),PaymentStatus.PENDING,LocalDateTime.now().minusMinutes(1));
+        paymentState(order.getId(),PaymentStatus.PENDING,LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusMinutes(1));
         transition(order.getId(),OrderStatus.PENDING,OrderStatus.CANCELLED,200);
         assertThat(skus.findById(skuId).orElseThrow().getStockQuantity()).isEqualTo(20);
     }

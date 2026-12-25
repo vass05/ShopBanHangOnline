@@ -52,7 +52,11 @@ class CheckoutServiceTest {
         when(addresses.findByIdAndUserId(5L, 1L)).thenReturn(Optional.of(UserAddress.builder().recipientName("Buyer")
                 .phone("0900000000").streetAddress("Street").ward("Ward").district("District").provinceCity("City").build()));
         for (long id = 10; id <= 20; id += 10) {
-            Shop shop = Shop.builder().shopName("Shop " + id).status(ShopStatus.ACTIVE).build(); shop.setId(id);
+            User seller = User.builder().role(UserRole.ROLE_SELLER).status(UserStatus.ACTIVE).build();
+            seller.setId(id);
+            when(users.findById(id)).thenReturn(Optional.of(seller));
+            when(users.findByIdWithLock(id)).thenReturn(Optional.of(seller));
+            Shop shop = Shop.builder().owner(seller).shopName("Shop " + id).status(ShopStatus.ACTIVE).build(); shop.setId(id);
             Product product = Product.builder().name("Product " + id).shop(shop).status(ProductStatus.ACTIVE).stockQuantity(10).build(); product.setId(id);
             ProductSku sku = ProductSku.builder().product(product).skuCode("SKU" + id).price(BigDecimal.valueOf(id * 10000)).stockQuantity(10).build(); sku.setId(id);
             inventory.put(id, sku);

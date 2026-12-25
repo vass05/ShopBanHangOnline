@@ -131,6 +131,35 @@ test('seller list retries server failures; duplicate SKU preserves input and cro
   await expect(page.getByRole('link', { name: 'Thêm sản phẩm', exact: true })).toHaveCount(0);
 });
 
+test('buyer reviews changed price before a second click can place the order', async ({page, request}) => {
+  const seller = await sellerWithShop(request);
+  const { product } = await fixture(request, seller);
+  const buyer = await register(request, 'quote-buyer');
+  await addAddress(request, buyer);
+  await login(page, buyer);
+  await page.goto('/product/' + product.id);
+  await page.getByRole('button', { name: 'Thêm Vào Giỏ Hàng', exact: true }).click();
+  await expect(page.getByText('Đã thêm vào giỏ hàng thành công!', { exact: true })).toBeVisible();
+  await page.goto('/cart');
+  await page.getByRole('checkbox').first().setChecked(true);
+  await page.getByRole('button', { name: /Mua Hàng \(1\)/ }).click();
+  const place = page.getByRole('button', { name: 'Đặt hàng', exact: true });
+  await expect(place).toBeEnabled();
+  const sku = product.skus[0];
+  await data(await request.put(`/api/v1/seller/products/${product.id}/skus/${sku.id}`, {
+    headers: authorization(seller), data: skuPayload(sku, {price: 120000}),
+  }));
+  await place.click();
+  await expect(page.getByRole('alert')).toContainText('Đơn chưa được tạo');
+  expect(await data(await request.get('/api/v1/orders/me', {headers: authorization(buyer)}))).toHaveLength(0);
+  await expect(page.locator('aside')).toContainText('150.000');
+  await place.click();
+  await expect(page.getByRole('heading', { name: 'Đã tạo 1 đơn hàng' })).toBeVisible();
+  const orders = await data(await request.get('/api/v1/orders/me', {headers: authorization(buyer)}));
+  expect(orders).toHaveLength(1);
+  expect(Number(orders[0].finalAmount)).toBe(150000);
+});
+
 test('real MySQL serializes SKU edits with checkout and preserves aggregate across concurrent variants', async ({ request }) => {
   const seller = await sellerWithShop(request);
   const { product } = await fixture(request, seller);

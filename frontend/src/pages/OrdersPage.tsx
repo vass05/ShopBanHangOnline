@@ -7,7 +7,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { useCartStore } from "@/store/useCartStore";
 import { paymentService } from "@/services/paymentService";
 import { readAuthSession } from "@/lib/authSession";
-import type { OrderDto } from "@/services/checkoutService";
+import { shippingNames, type OrderDto } from "@/services/checkoutService";
 import { formatVND } from "@/lib/formatters";
 
 const statusLabels: Record<string, string> = { PENDING: "Chờ xác nhận", CONFIRMED: "Đã xác nhận", PROCESSING: "Đang xử lý", SHIPPING: "Đang giao", DELIVERED: "Đã giao", CANCELLED: "Đã hủy", RETURNED: "Đã trả hàng" };
@@ -22,6 +22,18 @@ export const OrdersPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   useEffect(() => { void fetchOrders(); }, [user?.id, fetchOrders]);
+  useEffect(() => {
+    if (busy || loading || error) return;
+    const deadlines = orders.filter(order => order.paymentMethod === "VNPAY" &&
+      ["PENDING", "CONFIRMED"].includes(order.orderStatus) &&
+      ["UNPAID", "PENDING", "FAILED"].includes(order.paymentStatus))
+      .map(order => Date.parse(order.paymentExpiresAt || "")).filter(Number.isFinite);
+    if (!deadlines.length) return;
+    // Only the server grants actions. Poll through the short interval before the expiry job runs.
+    const delay = Math.min(...deadlines) - Date.now();
+    const timer = window.setTimeout(() => void fetchOrders(), delay > 0 ? Math.min(delay + 500, 60000) : 10000);
+    return () => window.clearTimeout(timer);
+  }, [orders, busy, loading, error, fetchOrders]);
   const visible = useMemo(() => orders.filter(order => tab === "ALL" || order.orderStatus === tab)
     .sort((a, b) => b.id - a.id), [orders, tab]);
 
@@ -69,10 +81,14 @@ export const OrdersPage: React.FC = () => {
           <span className="text-sm">{formatVND(Number(item.subtotal))}</span>
         </div>)}
         <p className="text-sm text-slate-500">Giao đến: {order.shippingAddressSnapshot}</p>
+        {order.shippingMethod && <p className="text-sm">Gói giao hàng · {shippingNames[order.shippingMethod]}</p>}
+        {order.paymentExpiresAt && ["PENDING", "CONFIRMED"].includes(order.orderStatus) &&
+          ["UNPAID", "FAILED", "PENDING"].includes(order.paymentStatus) &&
+          <p className="text-sm text-amber-800">Hạn thanh toán · {new Date(order.paymentExpiresAt).toLocaleString("vi-VN")}</p>}
         <div className="text-right text-sm space-y-1"><p>Tiền hàng {formatVND(Number(order.totalAmount))} + vận chuyển {formatVND(Number(order.shippingFee || 0))} − giảm giá {formatVND(Number(order.discountAmount || 0))}</p><p className="font-bold text-lg text-sky-700">Tổng: {formatVND(Number(order.finalAmount))}</p></div>
         <div className="flex flex-wrap justify-end gap-3 text-sm">
-          {["PENDING", "CONFIRMED"].includes(order.orderStatus) && (["UNPAID", "FAILED"].includes(order.paymentStatus) || (order.paymentStatus === "PENDING" && order.paymentExpiresAt && new Date(order.paymentExpiresAt).getTime() <= Date.now())) && <button disabled={loading || busy} onClick={() => void cancel(order.id)} className="border rounded-lg px-4 py-2 disabled:opacity-50">Hủy đơn</button>}
-          {order.paymentMethod === "VNPAY" && ["UNPAID", "PENDING", "FAILED"].includes(order.paymentStatus) && !["CANCELLED", "RETURNED", "DELIVERED"].includes(order.orderStatus) && <button disabled={loading || busy} onClick={() => void pay(order.orderCode)} className="bg-sky-600 text-white rounded-lg px-4 py-2 disabled:opacity-50">Thanh toán</button>}
+          {order.canCancel && <button disabled={loading || busy} onClick={() => void cancel(order.id)} className="border rounded-lg px-4 py-2 disabled:opacity-50">Hủy đơn</button>}
+          {order.canPay && <button disabled={loading || busy} onClick={() => void pay(order.orderCode)} className="bg-sky-600 text-white rounded-lg px-4 py-2 disabled:opacity-50">Thanh toán</button>}
           <button disabled={loading || busy} onClick={() => void rebuy(order)} className="border border-sky-600 text-sky-700 rounded-lg px-4 py-2 disabled:opacity-50">Mua lại</button>
         </div>
       </article>)}

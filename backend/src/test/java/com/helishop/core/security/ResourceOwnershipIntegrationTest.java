@@ -60,7 +60,8 @@ class ResourceOwnershipIntegrationTest {
         seller.setId(3L);
         Shop shop = Shop.builder().owner(seller).status(com.helishop.core.common.constants.ShopStatus.ACTIVE).build();
         shop.setId(20L);
-        Order order = Order.builder().customer(buyer).shop(shop).orderStatus(OrderStatus.PENDING).build();
+        Order order = Order.builder().customer(buyer).shop(shop).orderStatus(OrderStatus.PENDING)
+                .paymentStatus(com.helishop.core.common.constants.PaymentStatus.UNPAID).build();
         order.setId(10L);
         Product product = Product.builder().shop(shop).build();
         product.setId(30L);

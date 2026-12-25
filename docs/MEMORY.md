@@ -1,3 +1,9 @@
+## Checkout và vòng đời thanh toán — 25/12/2026
+
+- API `/orders/checkout-batch` yêu cầu `quoteId` từ `/orders/quote`. Khi báo giá thay đổi, trả 409 để khách xác nhận lại. Giữ `Idempotency-Key` khi gửi lại cùng nội dung.
+- Đơn VNPAY mới có 15 phút từ lúc tạo. Cột giờ cũ lưu giờ Việt Nam, API trả offset và các cờ `canPay`, `canCancel`. Tác vụ quét mặc định mỗi 30 giây, khóa và kiểm tra lại từng đơn trước khi hủy. Không suy đoán hạn cho bản ghi cũ thiếu dữ liệu.
+- Chỉ trả một lượt voucher khi đã hủy hết các đơn áp dụng trong cùng lần checkout. Đơn COD đã giao cần admin xác nhận đúng số tiền và mã chứng từ. [Bàn giao](sprints/checkout-order-lifecycle.md).
+
 ## Giao diện đăng nhập và đăng ký — 19/11/2026
 
 Nhánh `feat/streamlined-auth-layout` dùng khung HeliShop gọn cho login/register, tách đăng ký Gmail thành bước gửi mã và bước xác nhận. Giữ Google, duy trì đăng nhập, tài khoản cũ và lựa chọn buyer/seller. Dọn tệp Vite trùng mặc định và gỡ container integration local, giữ volume. Kiểm tra TypeScript, backend/frontend, browser và CI trước khi merge. [Bàn giao](sprints/streamlined-auth-layout.md).

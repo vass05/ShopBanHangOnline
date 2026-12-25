@@ -11,6 +11,9 @@ import java.util.List;
 @Schema(description = "Báo giá hoặc đặt hàng nhiều shop bằng địa chỉ đã lưu và SKU thực")
 public class CheckoutBatchRequest {
     @NotNull private Long addressId;
+    @Schema(description = "Gửi lại mã từ /quote khi gọi /checkout-batch")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @Pattern(regexp = "[a-f0-9]{64}") private String quoteId;
     @Builder.Default @Pattern(regexp = "standard|express|economy") private String shippingMethod = "standard";
     @Size(max = 50) private String voucherCode;
     @NotNull private PaymentMethod paymentMethod;

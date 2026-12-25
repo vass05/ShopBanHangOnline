@@ -58,7 +58,14 @@ public class OrderResponse {
 
     @Schema(description = "Phương thức thanh toán", example = "COD")
     private PaymentMethod paymentMethod;
-    private LocalDateTime paymentExpiresAt;
+    @Schema(description = "Hạn thanh toán VNPAY có độ lệch múi giờ", example = "2026-12-25T10:15:00+07:00")
+    private java.time.OffsetDateTime paymentExpiresAt;
+    @Schema(description = "Người mua được hủy tại thời điểm truy vấn")
+    private boolean canCancel;
+    @Schema(description = "Người mua được tạo URL thanh toán tại thời điểm truy vấn")
+    private boolean canPay;
+    @Schema(description = "Gói giao hàng đã chọn, có thể trống với đơn cũ")
+    private String shippingMethod;
 
     @Schema(description = "Địa chỉ nhận hàng snapshot", example = "Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội")
     private String shippingAddressSnapshot;

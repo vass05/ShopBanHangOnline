@@ -69,6 +69,7 @@ class OrderServiceStockUnitTest {
                 .email("customer@test.com")
                 .build();
         sampleCustomer.setId(1L);
+        sampleCustomer.setStatus(com.helishop.core.common.constants.UserStatus.ACTIVE);
 
         sampleProduct = Product.builder()
                 .name("MacBook Pro M4")
@@ -76,6 +77,12 @@ class OrderServiceStockUnitTest {
                 .stockQuantity(20)
                 .build();
         sampleProduct.setId(100L);
+        User seller = User.builder().role(com.helishop.core.common.constants.UserRole.ROLE_SELLER)
+                .status(com.helishop.core.common.constants.UserStatus.ACTIVE).build();
+        seller.setId(2L);
+        sampleProduct.setShop(com.helishop.core.modules.user.entity.Shop.builder().owner(seller)
+                .status(com.helishop.core.common.constants.ShopStatus.ACTIVE).build());
+        org.mockito.Mockito.lenient().when(userRepository.findByIdWithLock(2L)).thenReturn(Optional.of(seller));
 
         sampleSku = ProductSku.builder()
                 .skuCode("MBP-M4-16-512")
@@ -109,6 +116,8 @@ class OrderServiceStockUnitTest {
 
         assertNotNull(response);
         assertEquals(888L, response.getId());
+        assertEquals(BigDecimal.valueOf(30000), response.getShippingFee());
+        assertEquals(BigDecimal.valueOf(135030000), response.getFinalAmount());
         assertEquals(OrderStatus.PENDING, response.getOrderStatus());
         assertEquals(BigDecimal.valueOf(135000000), response.getTotalAmount()); // 45tr * 3
 

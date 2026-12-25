@@ -74,17 +74,19 @@ public class OrderController {
     @PostMapping("/checkout-batch")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('CUSTOMER')")
-    @Operation(summary = "Đặt đơn nhiều shop", description = "Tính lại báo giá, khóa SKU, tạo một đơn mỗi shop trong cùng giao dịch. Idempotency-Key giữ nguyên khi thử lại cùng nội dung; giỏ được trừ sau commit.")
+    @Operation(summary = "Đặt đơn nhiều shop", description = "Gửi quoteId từ /quote và Idempotency-Key. Khóa SKU, kiểm tra lại giá, tạo một đơn mỗi shop. Khi thử lại giữ nguyên nội dung và khóa.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Đã tạo đơn hoặc trả lại đơn của yêu cầu trùng"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Nội dung hoặc mã chống trùng không hợp lệ"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Chưa đăng nhập"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Chỉ dành cho khách hàng"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "SKU hoặc địa chỉ không tồn tại"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Không đủ tồn kho")
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Hết hàng hoặc báo giá thay đổi")
     })
     public ApiResponse<List<OrderResponse>> checkoutBatch(@RequestHeader("Idempotency-Key") String requestKey,
                                                          @Valid @RequestBody CheckoutBatchRequest request) {
+        if (request.getQuoteId() == null) throw new com.helishop.core.common.exception.AppException(
+                com.helishop.core.common.exception.ErrorCode.INVALID_REQUEST, "Vui lòng lấy báo giá trước khi đặt hàng");
         return ApiResponse.success(checkoutService.checkout(securityUtils.getCurrentUserId(null), request, requestKey), "Đặt hàng thành công");
     }
 
@@ -95,7 +97,7 @@ public class OrderController {
     @Operation(
             summary = "Đặt một đơn hàng tương thích (khuyến nghị checkout-batch)",
             deprecated = true,
-            description = "Tạo đơn cho khách hàng đang đăng nhập, kiểm tra customerId tương thích nếu được gửi, khóa PESSIMISTIC_WRITE trên từng SKU và trừ tồn kho"
+            description = "Đặt một shop có phí giao tiêu chuẩn 30.000đ. Dùng checkout-batch để xác nhận báo giá và chống trùng."
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Đặt hàng thành công, tạo snapshot giá và trừ kho thành công",

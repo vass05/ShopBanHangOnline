@@ -25,6 +25,7 @@ import static org.mockito.Mockito.*;
 @TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:checkout_batch_tests;DB_CLOSE_DELAY=-1;MODE=MySQL;DATABASE_TO_LOWER=TRUE")
 class CheckoutDatabaseIntegrationTest {
     @Autowired CheckoutService service;
+    @Autowired com.helishop.core.modules.order.repository.VoucherRepository vouchers;
     @Autowired UserRepository users;
     @Autowired UserAddressRepository addresses;
     @Autowired ShopRepository shops;
@@ -70,6 +71,95 @@ class CheckoutDatabaseIntegrationTest {
     CheckoutBatchRequest request() {
         return CheckoutBatchRequest.builder().addressId(addressId).shippingMethod("standard").paymentMethod(PaymentMethod.COD)
                 .items(skuIds.stream().map(id -> CheckoutRequest.ItemRequest.builder().skuId(id).quantity(1).build()).toList()).build();
+    }
+
+    @Test void changedPriceRequiresFreshConfirmationWithoutDeduction() {
+        var input = request();
+        input.setQuoteId(service.quote(customerId, input).quoteId());
+        var sku = skus.findById(skuIds.getFirst()).orElseThrow();
+        sku.setPrice(BigDecimal.valueOf(200000));
+        skus.saveAndFlush(sku);
+        var ex = assertThrows(com.helishop.core.common.exception.AppException.class,
+                () -> service.checkout(customerId, input, "price-change-checkout"));
+        assertEquals(com.helishop.core.common.exception.ErrorCode.OPTIMISTIC_LOCK_CONFLICT, ex.getErrorCode());
+        assertTrue(orders.findByCustomerId(customerId).isEmpty());
+        assertEquals(10, skus.findById(sku.getId()).orElseThrow().getStockQuantity());
+        input.setQuoteId(service.quote(customerId, input).quoteId());
+        var result = service.checkout(customerId, input, "price-change-checkout");
+        assertEquals(2, result.size());
+        assertEquals("standard", orders.findById(result.getFirst().getId()).orElseThrow().getShippingMethod());
+    }
+
+    @Test void expiryRestoresVoucherOnlyOnceWhenLastEligibleOrderCloses() {
+        var input = request();
+        input.setPaymentMethod(PaymentMethod.VNPAY);
+        var now = java.time.LocalDateTime.now();
+        var voucher = vouchers.saveAndFlush(com.helishop.core.modules.order.entity.Voucher.builder()
+                .voucherCode("SALE" + customerId).name("Test").status(VoucherStatus.ACTIVE)
+                .discountType(DiscountType.FIXED_AMOUNT).discountValue(BigDecimal.valueOf(10000))
+                .startDate(now.minusDays(1)).endDate(now.plusDays(1)).usageLimit(1).build());
+        input.setVoucherCode(voucher.getVoucherCode());
+        input.setQuoteId(service.quote(customerId, input).quoteId());
+        var result = service.checkout(customerId, input, "voucher-expiry-0001");
+        var worker = new com.helishop.core.modules.order.service.OrderExpiryWorker(orders, lifecycle);
+        for (int i = 0; i < 2; i++) {
+            var id = result.get(i).getId();
+            assertFalse(lifecycle.expire(id));
+            var entity = orders.findById(id).orElseThrow();
+            entity.setPaymentExpiresAt(com.helishop.core.modules.order.service.OrderPaymentPolicy.now().minusSeconds(5));
+            if (i == 1) entity.setPaymentStatus(PaymentStatus.PENDING);
+            orders.saveAndFlush(entity);
+            worker.run();
+            assertEquals(OrderStatus.CANCELLED, orders.findById(id).orElseThrow().getOrderStatus());
+            assertFalse(lifecycle.expire(id));
+            assertEquals(1 - i, vouchers.findById(voucher.getId()).orElseThrow().getUsedCount());
+        }
+        for (Long id : skuIds) assertEquals(10, skus.findById(id).orElseThrow().getStockQuantity());
+    }
+
+    @Test void twoShopsCancellingConcurrentlyReleaseOneVoucherUse() throws Exception {
+        var input = request();
+        var now = java.time.LocalDateTime.now();
+        var voucher = vouchers.saveAndFlush(com.helishop.core.modules.order.entity.Voucher.builder()
+                .voucherCode("RACE" + customerId).name("Test").status(VoucherStatus.ACTIVE)
+                .discountType(DiscountType.FIXED_AMOUNT).discountValue(BigDecimal.valueOf(10000))
+                .startDate(now.minusDays(1)).endDate(now.plusDays(1)).usedCount(2).usageLimit(3).build());
+        input.setVoucherCode(voucher.getVoucherCode());
+        input.setQuoteId(service.quote(customerId, input).quoteId());
+        var result = service.checkout(customerId, input, "voucher-cancel-race-0001");
+        assertEquals(3, vouchers.findById(voucher.getId()).orElseThrow().getUsedCount());
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var calls = result.stream().map(order -> executor.submit(() -> {
+                start.await();
+                authenticateAdmin();
+                try { return lifecycle.update(order.getId(), OrderStatus.CANCELLED); }
+                finally { org.springframework.security.core.context.SecurityContextHolder.clearContext(); }
+            })).toList();
+            start.countDown();
+            for (var call : calls) assertEquals(OrderStatus.CANCELLED, call.get(10, TimeUnit.SECONDS).getOrderStatus());
+        }
+        assertEquals(2, vouchers.findById(voucher.getId()).orElseThrow().getUsedCount());
+    }
+
+    @Test void paymentWindowIsFixedAndOnlyOneLiveUrlIsIssued() {
+        var input = request();
+        input.setPaymentMethod(PaymentMethod.VNPAY);
+        var order = service.checkout(customerId, input, "payment-window-0001").getFirst();
+        assertEquals(java.time.ZoneOffset.ofHours(7), order.getPaymentExpiresAt().getOffset());
+        assertTrue(order.isCanCancel() && order.isCanPay());
+        var urlRequest = com.helishop.core.modules.payment.dto.CreatePaymentUrlRequest.builder().orderCode(order.getOrderCode()).build();
+        var servlet = new org.springframework.mock.web.MockHttpServletRequest();
+        var url = payment.createVnPayPaymentUrl(customerId, urlRequest, servlet);
+        assertEquals(order.getPaymentExpiresAt().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss")), url.getExpireTime());
+        assertThrows(com.helishop.core.common.exception.AppException.class,
+                () -> payment.createVnPayPaymentUrl(customerId, urlRequest, servlet));
+        assertEquals("00", payment.processVnPayIpn(signedCallback(order, true)).getRspCode());
+        var paid = orders.findById(order.getId()).orElseThrow();
+        paid.setPaymentExpiresAt(com.helishop.core.modules.order.service.OrderPaymentPolicy.now().minusMinutes(1));
+        orders.saveAndFlush(paid);
+        assertFalse(lifecycle.expire(order.getId()));
+        assertEquals(PaymentStatus.PAID, orders.findById(order.getId()).orElseThrow().getPaymentStatus());
     }
 
     @Test void persistsSeparateShopOrdersAndDeductsStockInRealTransactions() {

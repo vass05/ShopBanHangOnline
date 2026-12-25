@@ -106,7 +106,9 @@ class CartAndStockConcurrencyStressTest {
         // 2. Tạo Shop
         sampleShop = shopRepository.save(Shop.builder()
                 .shopName("HeliShop Official Mall")
-                .owner(sampleCustomer)
+                .owner(userRepository.save(User.builder().email("stress-seller@example.test").fullName("Seller")
+                        .passwordHash("hash").role(com.helishop.core.common.constants.UserRole.ROLE_SELLER)
+                        .status(com.helishop.core.common.constants.UserStatus.ACTIVE).build()))
                 .status(ShopStatus.ACTIVE)
                 .build());
 

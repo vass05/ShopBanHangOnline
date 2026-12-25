@@ -11,11 +11,16 @@ export interface OrderDto {
   totalAmount: number; shippingFee: number; discountAmount: number; finalAmount: number;
   orderStatus: string; paymentStatus: string; paymentMethod: "COD" | "VNPAY";
   paymentExpiresAt?: string;
+  canCancel: boolean; canPay: boolean;
+  shippingMethod?: CheckoutPayload["shippingMethod"];
   shippingAddressSnapshot: string; note?: string; createdAt: string;
   items: { id: number; skuId: number; productId: number; skuCode: string; imageUrl: string;
     productNameSnapshot: string; skuVariantSnapshot: string; quantity: number; priceAtPurchase: number; subtotal: number }[];
 }
+export const shippingNames = { standard: "Tiêu chuẩn", express: "Nhanh", economy: "Tiết kiệm" };
+
 export interface CheckoutQuote {
+  quoteId: string;
   totalAmount: number; shippingFee: number; discountAmount: number; finalAmount: number;
   shops: { shopId: number; shopName: string; totalAmount: number; shippingFee: number; discountAmount: number; finalAmount: number;
     items: { skuId: number; productId: number; productName: string; imageUrl: string; quantity: number; unitPrice: number; subtotal: number }[] }[];
@@ -37,7 +42,7 @@ export const checkoutService = {
   async quote(payload: CheckoutPayload): Promise<CheckoutQuote> {
     return (await api.post("/orders/quote", payload, sessionRequestConfig())).data.data;
   },
-  async create(payload: CheckoutPayload, key: string): Promise<OrderDto[]> {
+  async create(payload: CheckoutPayload & { quoteId: string }, key: string): Promise<OrderDto[]> {
     return (await api.post("/orders/checkout-batch", payload, { ...sessionRequestConfig(), headers: { "Idempotency-Key": key } })).data.data;
   },
 };

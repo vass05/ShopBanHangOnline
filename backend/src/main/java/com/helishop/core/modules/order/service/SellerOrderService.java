@@ -48,7 +48,9 @@ public class SellerOrderService {
                 .customerId(order.getCustomer().getId()).customerName(order.getCustomer().getFullName()).shopId(shop.getId()).shopName(shop.getShopName())
                 .orderStatus(order.getOrderStatus()).paymentMethod(order.getPaymentMethod()).paymentStatus(order.getPaymentStatus())
                 .totalAmount(order.getTotalAmount()).shippingFee(order.getShippingFee()).discountAmount(order.getDiscountAmount()).finalAmount(order.getFinalAmount())
-                .paymentExpiresAt(order.getPaymentExpiresAt()).createdAt(order.getCreatedAt()).items(List.of()).build()));
+                .paymentExpiresAt(OrderPaymentPolicy.expiresAt(order)).shippingMethod(order.getShippingMethod())
+                .canCancel(OrderPaymentPolicy.canCancel(order)).canPay(OrderPaymentPolicy.canPay(order))
+                .createdAt(order.getCreatedAt()).items(List.of()).build()));
     }
 
     public SellerOrderResponse detail(Long userId, Long id) {

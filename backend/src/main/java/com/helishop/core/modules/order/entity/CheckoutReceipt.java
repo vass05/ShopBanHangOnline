@@ -12,4 +12,6 @@ public class CheckoutReceipt extends BaseEntity {
     @Column(name = "request_key", nullable = false, length = 80) private String requestKey;
     @Column(nullable = false, length = 64) private String fingerprint;
     @Column(nullable = false, columnDefinition = "TEXT") private String orderIds;
+    @Column(name = "voucher_id") private Long voucherId;
+    @Column(name = "voucher_orders_remaining") private Integer voucherOrdersRemaining;
 }

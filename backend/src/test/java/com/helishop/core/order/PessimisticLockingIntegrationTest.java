@@ -58,9 +58,16 @@ class PessimisticLockingIntegrationTest {
     void setUp() {
         sampleCustomer = User.builder().fullName("Khách hàng Test").build();
         sampleCustomer.setId(1L);
+        sampleCustomer.setStatus(com.helishop.core.common.constants.UserStatus.ACTIVE);
 
         sampleProduct = Product.builder().name("iPhone 16 Flash Sale").status(com.helishop.core.common.constants.ProductStatus.ACTIVE).stockQuantity(10).build();
         sampleProduct.setId(100L);
+        User seller = User.builder().role(com.helishop.core.common.constants.UserRole.ROLE_SELLER)
+                .status(com.helishop.core.common.constants.UserStatus.ACTIVE).build();
+        seller.setId(2L);
+        sampleProduct.setShop(com.helishop.core.modules.user.entity.Shop.builder().owner(seller)
+                .status(com.helishop.core.common.constants.ShopStatus.ACTIVE).build());
+        org.mockito.Mockito.lenient().when(userRepository.findByIdWithLock(2L)).thenReturn(Optional.of(seller));
 
         sampleSku = ProductSku.builder()
                 .skuCode("IP16-FLASH-128")

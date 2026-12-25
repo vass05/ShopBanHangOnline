@@ -38,12 +38,12 @@ class CheckoutApiIntegrationTest {
     @MockBean RefreshTokenService refresh;
     @MockBean StringRedisTemplate redis;
     static final String BODY = """
-            {"addressId":5,"shippingMethod":"standard","paymentMethod":"COD","items":[{"skuId":10,"quantity":1}]}
+            {"addressId":5,"quoteId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shippingMethod":"standard","paymentMethod":"COD","items":[{"skuId":10,"quantity":1}]}
             """;
     String token() { return "Bearer " + jwt.generateAccessToken("buyer@test.com", 1L, "ROLE_CUSTOMER", "Buyer"); }
 
     @Test void quoteUsesTokenIdentityAndStandardEnvelope() throws Exception {
-        when(checkout.quote(eq(1L), any())).thenReturn(new CheckoutQuoteResponse(BigDecimal.valueOf(100000), BigDecimal.valueOf(30000), BigDecimal.ZERO, BigDecimal.valueOf(130000), List.of()));
+        when(checkout.quote(eq(1L), any())).thenReturn(new CheckoutQuoteResponse(BigDecimal.valueOf(100000), BigDecimal.valueOf(30000), BigDecimal.ZERO, BigDecimal.valueOf(130000), List.of(), "a".repeat(64)));
         mvc.perform(post("/api/v1/orders/quote").param("customerId", "999").header("Authorization", token()).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(200)).andExpect(jsonPath("$.data.finalAmount").value(130000));
         verify(checkout).quote(eq(1L), any());
@@ -59,6 +59,13 @@ class CheckoutApiIntegrationTest {
         mvc.perform(post("/api/v1/orders/checkout-batch").header("Authorization", token()).header("Idempotency-Key", "checkout-request-0001")
                         .contentType(MediaType.APPLICATION_JSON).content(BODY.replace("\"quantity\":1", "\"quantity\":0")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(1010));
+        verifyNoInteractions(checkout);
+    }
+
+    @Test void missingQuoteIsRejectedBeforeStockIsTouched() throws Exception {
+        mvc.perform(post("/api/v1/orders/checkout-batch").header("Authorization", token()).header("Idempotency-Key", "checkout-request-0001")
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY.replace("\"quoteId\":\"" + "a".repeat(64) + "\",", "")))
+                .andExpect(status().isBadRequest());
         verifyNoInteractions(checkout);
     }
 

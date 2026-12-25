@@ -45,7 +45,9 @@ public class CheckoutService {
     @Transactional(readOnly = true)
     public CheckoutQuoteResponse quote(Long userId, CheckoutBatchRequest request) {
         address(userId, request.getAddressId());
-        return price(request, load(request, false), voucher(request, false));
+        var loaded = load(request, false);
+        CheckoutPolicy.requireSellable(loaded.values(), users, false);
+        return price(request, loaded, voucher(request, false));
     }
 
     @Transactional
@@ -69,15 +71,22 @@ public class CheckoutService {
         locked.values().stream().map(sku -> sku.getProduct().getId()).distinct().sorted().forEach(productId ->
                 lockedProducts.put(productId, products.findByIdWithLock(productId)
                         .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND))));
+        CheckoutPolicy.requireSellable(locked.values(), users, true);
         CheckoutQuoteResponse quote = price(request, locked, voucher);
+        if (request.getQuoteId() != null && !quote.quoteId().equals(request.getQuoteId())) {
+            throw new AppException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT, "Báo giá đã thay đổi. Vui lòng kiểm tra lại trước khi đặt hàng");
+        }
         String snapshot = String.join(", ", address.getRecipientName() + " - " + address.getPhone(),
                 address.getStreetAddress(), address.getWard(), address.getDistrict(), address.getProvinceCity());
         List<OrderResponse> result = new ArrayList<>();
+        List<Order> voucherOrders = new ArrayList<>();
+        var deadline = OrderPaymentPolicy.deadline(request.getPaymentMethod());
         for (var group : quote.shops()) {
             var order = Order.builder().orderCode("ORD-" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT))
                     .customer(customer).shop(locked.get(group.items().getFirst().skuId()).getProduct().getShop())
                     .orderStatus(OrderStatus.PENDING).paymentStatus(PaymentStatus.UNPAID)
                     .paymentMethod(request.getPaymentMethod()).shippingAddressSnapshot(snapshot).note(request.getNote())
+                    .shippingMethod(request.getShippingMethod()).paymentExpiresAt(deadline)
                     .totalAmount(group.totalAmount()).shippingFee(group.shippingFee())
                     .discountAmount(group.discountAmount()).finalAmount(group.finalAmount()).build();
             for (var item : group.items()) {
@@ -90,11 +99,16 @@ public class CheckoutService {
                         .priceAtPurchase(item.unitPrice()).subtotal(item.subtotal()).build());
             }
             result.add(orderService.mapToResponse(orders.save(order)));
+            if (voucher != null && (voucher.getShop() == null || voucher.getShop().getId().equals(group.shopId()))) {
+                voucherOrders.add(order);
+            }
         }
         if (voucher != null) voucher.setUsedCount(voucher.getUsedCount() + 1);
         try {
-            receipts.save(CheckoutReceipt.builder().customerId(userId).requestKey(requestKey).fingerprint(fingerprint)
+            var receipt = receipts.save(CheckoutReceipt.builder().customerId(userId).requestKey(requestKey).fingerprint(fingerprint)
+                    .voucherId(voucher == null ? null : voucher.getId()).voucherOrdersRemaining(voucherOrders.size())
                     .orderIds(json.writeValueAsString(result.stream().map(OrderResponse::getId).toList())).build());
+            voucherOrders.forEach(order -> order.setVoucherReceiptId(receipt.getId()));
         } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
             throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION, "Không thể ghi nhận phiên đặt hàng");
         }
@@ -143,22 +157,13 @@ public class CheckoutService {
     }
 
     private CheckoutQuoteResponse price(CheckoutBatchRequest request, Map<Long, ProductSku> loaded, Voucher voucher) {
-        if (request.getPaymentMethod() != PaymentMethod.COD && request.getPaymentMethod() != PaymentMethod.VNPAY) throw invalid("Phương thức thanh toán chưa được hỗ trợ");
-        BigDecimal fee = switch (Objects.toString(request.getShippingMethod(), "")) {
-            case "standard" -> BigDecimal.valueOf(30000);
-            case "express" -> BigDecimal.valueOf(50000);
-            case "economy" -> BigDecimal.valueOf(15000);
-            default -> throw invalid("Phương thức giao hàng không hợp lệ");
-        };
+        BigDecimal fee = CheckoutPolicy.shippingFee(request.getPaymentMethod(), request.getShippingMethod());
         Map<Long, List<CheckoutQuoteResponse.Item>> groups = new TreeMap<>();
         Map<Long, String> names = new HashMap<>();
         for (var entry : quantities(request).entrySet()) {
             ProductSku sku = loaded.get(entry.getKey());
             var product = sku.getProduct();
-            if (product == null || product.getShop() == null || product.getStatus() != ProductStatus.ACTIVE
-                    || product.getShop().getStatus() != ShopStatus.ACTIVE) throw invalid("Sản phẩm hoặc gian hàng ngừng bán");
             if (sku.getStockQuantity() < entry.getValue()) throw new AppException(ErrorCode.INSUFFICIENT_STOCK, "Sản phẩm không đủ tồn kho: " + product.getName());
-            if (sku.getPrice() == null || sku.getPrice().signum() < 0) throw invalid("Giá SKU không hợp lệ");
             Long shopId = product.getShop().getId();
             names.put(shopId, product.getShop().getShopName());
             groups.computeIfAbsent(shopId, ignored -> new ArrayList<>()).add(new CheckoutQuoteResponse.Item(sku.getId(), product.getId(),
@@ -198,10 +203,10 @@ public class CheckoutService {
         }
         BigDecimal total = totals.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal shipping = fee.multiply(BigDecimal.valueOf(groups.size()));
-        return new CheckoutQuoteResponse(total, shipping, discount, total.add(shipping).subtract(discount), quotes);
+        return new CheckoutQuoteResponse(total, shipping, discount, total.add(shipping).subtract(discount), quotes, fingerprint(quotes));
     }
 
-    private String fingerprint(CheckoutBatchRequest request) {
+    private String fingerprint(Object request) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(request))); }
         catch (java.security.NoSuchAlgorithmException | com.fasterxml.jackson.core.JsonProcessingException exception) {
             throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION, "Không thể xác minh phiên đặt hàng");

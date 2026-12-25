@@ -47,6 +47,8 @@ export async function stock(request, id = 9001) {
 }
 export async function checkout(request, user, address, method = 'VNPAY', items = [{ skuId: 9001, quantity: 1 }]) {
   const body = { addressId: address.id, shippingMethod: 'standard', paymentMethod: method, items };
+  const quote = await data(await request.post('/api/v1/orders/quote', { headers: authorization(user), data: body }));
+  body.quoteId = quote.quoteId;
   const headers = { ...authorization(user), 'Idempotency-Key': randomUUID() };
   const response = await request.post('/api/v1/orders/checkout-batch', { headers, data: body });
   return { orders: await data(response, 201), body, headers };

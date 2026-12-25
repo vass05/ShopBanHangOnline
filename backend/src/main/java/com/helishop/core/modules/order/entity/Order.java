@@ -33,7 +33,8 @@ import java.util.List;
     indexes = {
         @Index(name = "idx_order_customer_created", columnList = "customer_id, created_at"),
         @Index(name = "idx_order_code", columnList = "order_code"),
-        @Index(name = "idx_order_shop_id", columnList = "shop_id")
+        @Index(name = "idx_order_shop_id", columnList = "shop_id"),
+        @Index(name = "idx_order_payment_expiry", columnList = "payment_method, payment_expires_at")
     }
 )
 @Getter
@@ -62,6 +63,12 @@ public class Order extends BaseEntity {
 
     @Column(name = "shipping_fee", precision = 15, scale = 2)
     private BigDecimal shippingFee;
+
+    @Column(name = "shipping_method", length = 16)
+    private String shippingMethod;
+
+    @Column(name = "voucher_receipt_id")
+    private Long voucherReceiptId;
 
     @Column(name = "final_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal finalAmount;

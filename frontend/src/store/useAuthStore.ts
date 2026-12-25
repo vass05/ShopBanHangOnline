@@ -13,7 +13,6 @@ interface AuthState {
   setAuth: (payload: { user: User; accessToken: string; refreshToken: string; rememberMe?: boolean }) => void;
   updateUser: (partialUser: Partial<User>) => void;
   updateAccessToken: (token: string) => void;
-  corruptAccessToken: () => void;
   logout: () => Promise<void>;
   clearAuth: () => void;
 }
@@ -33,7 +32,6 @@ export const useAuthStore = create<AuthState>()(() => ({
     if (session) writeAuthSession({ ...session, user: { ...session.user, ...partialUser } });
   },
   updateAccessToken: updateSessionAccessToken,
-  corruptAccessToken: () => updateSessionAccessToken("corrupted_token_test_401_simulation"),
   logout: async () => {
     const refreshToken = readAuthSession()?.refreshToken;
     writeAuthSession(null);

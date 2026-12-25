@@ -5,7 +5,6 @@ import com.helishop.core.common.exception.*;
 import com.helishop.core.modules.order.entity.Order;
 import com.helishop.core.modules.user.entity.Shop;
 import org.springframework.stereotype.Component;
-import java.time.LocalDateTime;
 import java.util.*;
 
 @Component
@@ -29,8 +28,7 @@ public class SellerOrderPolicy {
         boolean refunded = order.getPaymentStatus() == PaymentStatus.REFUNDED;
         boolean awaitingOnlinePayment = order.getPaymentMethod() == PaymentMethod.VNPAY && order.getPaymentStatus() != PaymentStatus.PAID;
         if (next != null && !refunded && (next == OrderStatus.CONFIRMED || !awaitingOnlinePayment)) result.add(next);
-        boolean unpaid = order.getPaymentStatus() == PaymentStatus.UNPAID || order.getPaymentStatus() == PaymentStatus.FAILED
-                || (order.getPaymentStatus() == PaymentStatus.PENDING && order.getPaymentExpiresAt() != null && !order.getPaymentExpiresAt().isAfter(LocalDateTime.now()));
+        boolean unpaid = OrderPaymentPolicy.cancellablePayment(order);
         if (unpaid && Set.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PROCESSING).contains(order.getOrderStatus())) result.add(OrderStatus.CANCELLED);
         return List.copyOf(result);
     }

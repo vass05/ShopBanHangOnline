@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { isAxiosError } from "axios";
 import { Header } from "@/components/layout/Header";
+import { shippingNames } from "@/services/checkoutService";
 import { Footer } from "@/components/layout/Footer";
 import { useAuthStore } from "@/store/useAuthStore";
 import { readAuthSession } from "@/lib/authSession";
@@ -152,6 +153,7 @@ function OrderDetail({ selection }: { selection: string }) {
         <div className="text-sm"><p className="font-bold text-sky-700" data-testid="seller-order-status">{states[order.orderStatus] || order.orderStatus}</p><p data-testid="seller-payment-status">{payments[order.paymentStatus] || order.paymentStatus} · {order.paymentMethod}</p></div></div>
       <dl className="space-y-3 text-sm"><div><dt className="text-slate-500">Khách đặt hàng</dt><dd>{order.customerName || `Khách #${order.customerId}`}</dd></div>
         <div><dt className="text-slate-500">Người nhận / địa chỉ giao hàng</dt><dd className="whitespace-pre-wrap">{order.shippingAddressSnapshot}</dd></div>
+        <div><dt className="text-slate-500">Gói giao hàng</dt><dd>{order.shippingMethod ? shippingNames[order.shippingMethod] : "Chưa ghi nhận"}</dd></div>
         <div><dt className="text-slate-500">Ghi chú của khách</dt><dd className="whitespace-pre-wrap">{order.note || "Không có ghi chú"}</dd></div></dl>
       <div className="space-y-3">{order.items.map(item => <div className="border-t pt-3 flex gap-3" key={item.id}>
         {item.imageUrl && <img src={item.imageUrl} alt="" className="w-16 h-16 object-cover rounded-lg" />}

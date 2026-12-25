@@ -27,8 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
+import com.helishop.core.modules.order.service.OrderPaymentPolicy;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
@@ -66,9 +65,14 @@ public class PaymentService {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Đơn hàng này đã được thanh toán thành công trước đó");
         }
 
-        ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        if (!OrderPaymentPolicy.canPay(order)) {
+            throw new AppException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT, "Đơn đang chờ thanh toán hoặc đã hết hạn. Vui lòng tải lại đơn");
+        }
+        LocalDateTime now = OrderPaymentPolicy.now();
+        LocalDateTime deadline = order.getPaymentExpiresAt() == null ? now.plusMinutes(15) : order.getPaymentExpiresAt();
+        if (!deadline.isAfter(now)) throw new AppException(ErrorCode.INVALID_REQUEST, "Đơn đã hết hạn thanh toán");
         String createDate = now.format(VNPAY_DATE_FORMAT);
-        String expireDate = now.plusMinutes(15).format(VNPAY_DATE_FORMAT);
+        String expireDate = deadline.format(VNPAY_DATE_FORMAT);
 
         // Số tiền theo chuẩn VNPAY: VND nhân 100 và không có phần thập phân
         long vnpAmount;
@@ -100,7 +104,7 @@ public class PaymentService {
         String queryUrl = VnPayUtils.buildQueryUrl(vnpParams);
         String paymentUrl = vnPayConfig.getPayUrl() + "?" + queryUrl + "&vnp_SecureHash=" + secureHash;
         order.setPaymentStatus(PaymentStatus.PENDING);
-        order.setPaymentExpiresAt(now.plusMinutes(15).toLocalDateTime());
+        order.setPaymentExpiresAt(deadline);
         orderRepository.save(order);
 
         log.info("Đã tạo VNPAY Payment URL thành công cho đơn hàng '{}'", order.getOrderCode());

@@ -28,7 +28,7 @@ public class CheckoutRequest {
     @Schema(description = "ID gian hàng", example = "1")
     private Long shopId;
 
-    @Schema(description = "Phương thức thanh toán (COD, VNPAY, MOMO, ZALOPAY)", example = "COD", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Phương thức thanh toán (COD, VNPAY)", example = "COD", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotNull(message = "Phương thức thanh toán không được để trống")
     private PaymentMethod paymentMethod;
 
