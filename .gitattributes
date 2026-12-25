@@ -1,0 +1,5 @@
+deploy/oci/*.sh text eol=lf
+scripts/test-oci.sh text eol=lf
+deploy/oci/*.yaml text eol=lf
+deploy/oci/*.tf text eol=lf
+deploy/oci/Caddyfile text eol=lf

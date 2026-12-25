@@ -56,7 +56,13 @@ uploads/**
 # Private runtime configuration and integration artifacts
 .env
 .env.production
+.env.staging
 .env.*.local
 frontend/test-results/
 frontend/playwright-report/
 .integration/
+.terraform/
+*.tfstate*
+deploy/oci/*.pub
+deploy/oci/*.tfvars
+deploy/oci/*.zip

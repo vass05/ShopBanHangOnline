@@ -1,3 +1,7 @@
+## Sprint 3.5 · Oracle Cloud staging — 25/12/2026
+
+Đã chuẩn bị mẫu Resource Manager, triển khai qua SSH, Caddy HTTPS, sao lưu và cơ chế lấy bản main sau CI. Đã kiểm tra Terraform và cụm Docker riêng trên máy phát triển. Chưa tạo VM, chưa có tên miền hoặc URL công khai. Chờ chủ tài khoản đăng ký Oracle và xác minh vùng, hạn mức. [Hướng dẫn và trạng thái](sprints/oci-staging.md).
+
 ## Đăng ký bằng OTP Gmail — 25/12/2026
 
 Chỉ tạo tài khoản sau khi xác nhận OTP Gmail. Google chỉ đăng nhập hoặc liên kết tài khoản đã có. Mỗi hộp thư dùng chung giới hạn OTP và một tài khoản cho mọi vai trò, kể cả địa chỉ có dấu chấm hoặc +tag. Bản này thay thế luồng đăng ký Google trước đây. [Cấu hình SMTP và phương án triển khai](gmail-registration-deploy.md).

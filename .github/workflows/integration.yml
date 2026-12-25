@@ -71,6 +71,8 @@ jobs:
         working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
+      - name: Check staging scripts and public ports
+        run: bash scripts/test-oci.sh
       - name: Build isolated Docker stack and test fixtures
         shell: pwsh
         run: ./scripts/Prepare-Integration.ps1

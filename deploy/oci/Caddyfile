@@ -1,0 +1,5 @@
+{$SITE_DOMAIN} {
+    @private path /swagger-ui* /v3/api-docs* /actuator* /api/v1/payments/vnpay-ipn
+    respond @private 404
+    reverse_proxy frontend:80
+}

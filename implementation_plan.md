@@ -1,3 +1,16 @@
+## Sprint 3.5 · Oracle Cloud staging — 25/12/2026
+
+### Mục tiêu
+Đưa bản demo HeliShop lên một VM Ampere A1 trong vùng chính. Giữ dữ liệu local, khóa SSH và cấu hình thư tách khỏi mã nguồn.
+
+### Triển khai
+1. Đóng gói mẫu Resource Manager cùng khóa công khai. Kiểm tra đúng vùng, hạn mức miễn phí, IP quản trị và kế hoạch tài nguyên trước khi áp dụng.
+2. Dùng Docker Compose với Caddy, volume riêng, cấu hình SMTP ngoài Git và thanh toán COD.
+3. Cập nhật theo commit đã kiểm thử, sao lưu MySQL và ảnh, giữ bản chạy trước để quay lại.
+
+### Xác minh
+Kiểm tra gói hạ tầng, Docker Compose, trang đăng ký và API trên cụm độc lập. Khi có tài khoản, nghiệm thu trên Oracle bằng HTTPS, OTP và kiểm tra dữ liệu qua lần cập nhật.
+
 ## Giao diện đăng nhập và đăng ký — 19/11/2026
 
 Nhánh `feat/streamlined-auth-layout` dùng khung HeliShop gọn cho login/register, tách đăng ký Gmail thành bước gửi mã và bước xác nhận. Giữ Google, duy trì đăng nhập, tài khoản cũ và lựa chọn buyer/seller. Dọn tệp Vite trùng mặc định và gỡ container integration local, giữ volume. Kiểm tra TypeScript, backend/frontend, browser và CI trước khi merge. [Bàn giao](docs/sprints/streamlined-auth-layout.md).
