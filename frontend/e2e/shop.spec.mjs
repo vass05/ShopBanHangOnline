@@ -10,7 +10,7 @@ test('seller signup opens one persisted shop, reload and login return to it', as
   await expect(page).toHaveURL(/\/register\?role=seller$/);
   await expect(page.getByLabel('Mã OTP đăng ký (6 số)', { exact: true })).not.toBeVisible();
   await page.getByLabel('Địa chỉ Gmail', { exact: true }).fill(email);
-  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
+  await page.getByRole('button', { name: 'Gửi OTP về Gmail', exact: true }).click();
   const mail = await waitMail(request, email, 'Xác thực đăng ký');
   await page.getByLabel('Mã OTP đăng ký (6 số)', { exact: true }).fill(mail.Text.match(/: (\d{6})\b/)[1]);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);

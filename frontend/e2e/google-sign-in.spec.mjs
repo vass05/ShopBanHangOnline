@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {register,browserUser,authorization} from './helpers.mjs';
+import {register,browserUser} from './helpers.mjs';
 
 async function stubGoogle(page, result) {
   await page.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'application/javascript',body:`
@@ -16,23 +16,21 @@ async function stubGoogle(page, result) {
   });
 }
 
-test('Google primary signup verifies first, chooses seller role and starts seller onboarding',async({page,request})=>{
-  const seller=await register(request,'google-ui-seller','ROLE_SELLER');
-  await stubGoogle(page,{status:'NEW_ACCOUNT',ticket:'ticket',email:seller.email,fullName:'Google Seller'});
-  await page.route('**/api/v1/auth/google/complete',async route=>{
-    expect(route.request().postDataJSON()).toEqual({ticket:'ticket',role:'ROLE_SELLER'});
-    await route.fulfill({json:{data:{status:'AUTHENTICATED',auth:seller}}});
-  });
+test('registration only offers OTP even if Google login is enabled',async({page})=>{
+  await stubGoogle(page,{});
+  const googleRequests=[];
+  page.on('request',request=>{ if(request.url().includes('/auth/google')) googleRequests.push(request.url()); });
   await page.goto('/register');
-  await expect(page.locator('input[autocomplete="one-time-code"]')).not.toBeVisible();
-  await page.getByRole('button',{name:'Tiếp tục với Google',exact:true}).click();
-  await expect(page.getByText('Gmail đã được xác minh.',{exact:false})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Gửi OTP về Gmail'})).toBeVisible();
+  await expect(page.getByText(/Mỗi Gmail chỉ được đăng ký một tài khoản/)).toBeVisible();
+  await expect(page.getByRole('button',{name:'Tiếp tục với Google'})).toHaveCount(0);
+  await page.route('**/api/v1/auth/register/otp',route=>route.fulfill({status:503,json:{message:'Unavailable'}}));
+  await page.getByLabel('Địa chỉ Gmail').fill('test@gmail.com');
+  await page.getByRole('button',{name:'Gửi OTP về Gmail'}).click();
+  await expect(page.getByRole('alert')).toContainText('chưa gửi được OTP');
+  await expect(page.getByRole('alert')).not.toContainText('Google');
+  expect(googleRequests).toEqual([]);
   expect(await browserUser(page)).toBeNull();
-  await page.getByLabel('Vai trò tài khoản',{exact:true}).selectOption('ROLE_SELLER');
-  await page.getByRole('button',{name:'Hoàn tất đăng ký Google',exact:true}).click();
-  await expect(page).toHaveURL(/\/seller\/shop$/);
-  expect((await browserUser(page)).user.id).toBe(seller.userId);
-  expect((await request.get('/api/v1/shops/me',{headers:authorization(seller)})).status()).toBe(200);
 });
 
 test('Google links an existing account only after password confirmation and preserves buyer role',async({page,request})=>{
@@ -57,11 +55,12 @@ test('disabled provider leaves legacy password login available and no fake Googl
   await expect(page.getByRole('alert')).toContainText('Google tạm chưa khả dụng');
 });
 
-test('expired Google onboarding never signs in and exposes a retry',async({page})=>{
-  await stubGoogle(page,{status:'NEW_ACCOUNT',ticket:'ticket',email:'owner@gmail.com',fullName:'Owner'});
+test('expired Google account link never signs in and exposes a retry',async({page})=>{
+  await stubGoogle(page,{status:'LINK_REQUIRED',ticket:'ticket',email:'owner@gmail.com',fullName:'Owner'});
   await page.route('**/api/v1/auth/google/complete',route=>route.fulfill({status:401,json:{message:'Phiên xác thực Google đã hết hạn'}}));
-  await page.goto('/register'); await page.getByRole('button',{name:'Tiếp tục với Google',exact:true}).click();
-  await page.getByRole('button',{name:'Hoàn tất đăng ký Google',exact:true}).click();
+  await page.goto('/login'); await page.getByRole('button',{name:'Tiếp tục với Google',exact:true}).click();
+  await page.getByLabel('Mật khẩu HeliShop hiện tại').fill('ExistingPassword42!');
+  await page.getByRole('button',{name:'Liên kết và đăng nhập',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('đã hết hạn'); expect(await browserUser(page)).toBeNull();
   await expect(page.getByRole('button',{name:'Thử lại Google',exact:true})).toBeVisible();
 });

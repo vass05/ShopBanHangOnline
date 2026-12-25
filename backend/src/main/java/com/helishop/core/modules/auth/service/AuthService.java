@@ -37,9 +37,7 @@ public class AuthService {
             throw new AppException(ErrorCode.UNAUTHORIZED, "Không được tự đăng ký quyền quản trị viên");
         }
         String finalEmail = RegistrationOtpService.gmail(request.getEmail());
-        if (userRepository.existsByEmail(finalEmail)) {
-            throw new AppException(ErrorCode.USER_EXISTED, "Gmail này đã được sử dụng");
-        }
+        String gmailKey = RegistrationOtpService.availableKey(userRepository, finalEmail);
         registrationOtpService.consume(finalEmail, request.getOtp());
         String resolvedFullName = request.getFullName() == null || request.getFullName().isBlank()
                 ? "User " + finalEmail.split("@")[0] : request.getFullName().trim();
@@ -48,13 +46,20 @@ public class AuthService {
 
         User user = User.builder()
                 .email(finalEmail)
+                .gmailKey(gmailKey)
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
                 .fullName(resolvedFullName)
                 .role(role)
                 .status(UserStatus.ACTIVE)
                 .build();
 
-        User savedUser = userRepository.save(user);
+        User savedUser;
+        try {
+            savedUser = userRepository.saveAndFlush(user);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            if (!(ex.getCause() instanceof org.hibernate.exception.ConstraintViolationException)) throw ex;
+            throw new AppException(ErrorCode.USER_EXISTED, "Gmail này đã có tài khoản. Vui lòng đăng nhập.");
+        }
 
         return issueSession(savedUser);
     }
@@ -65,7 +70,7 @@ public class AuthService {
         if (!identifier.contains("@") || identifier.endsWith("@phone.helishop.com")) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng đăng nhập bằng email, không dùng số điện thoại");
         }
-        User user = userRepository.findByEmail(identifier)
+        User user = RegistrationOtpService.findAccount(userRepository, identifier)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED,
                         "Gmail hoặc mật khẩu không đúng"));
 

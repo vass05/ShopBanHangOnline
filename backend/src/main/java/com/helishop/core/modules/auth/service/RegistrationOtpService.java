@@ -3,6 +3,8 @@ package com.helishop.core.modules.auth.service;
 import com.helishop.core.common.exception.AppException;
 import com.helishop.core.common.exception.ErrorCode;
 import com.helishop.core.modules.user.repository.UserRepository;
+import com.helishop.core.modules.user.entity.User;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -56,12 +58,33 @@ public class RegistrationOtpService {
         if (email.length() > 150 || !email.matches("[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@gmail\\.com")) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng nhập địa chỉ @gmail.com");
         }
+        if (mailboxKey(email).startsWith("@")) throw new AppException(ErrorCode.INVALID_REQUEST, "Gmail không hợp lệ");
         return email;
+    }
+
+    // Input is already lowercase. Keep the delivery address intact, share limits across aliases.
+    static String mailboxKey(String email) {
+        int tag = email.indexOf('+');
+        return email.substring(0, tag < 0 ? email.indexOf('@') : tag).replace(".", "") + "@gmail.com";
+    }
+
+    static Optional<User> findAccount(UserRepository users, String email) {
+        var exact = users.findByEmail(email);
+        if (exact.isPresent() || !email.endsWith("@gmail.com")) return exact;
+        return users.findByGmailKey(mailboxKey(email));
+    }
+
+    static String availableKey(UserRepository users, String email) {
+        String key = mailboxKey(email);
+        if (users.existsByGmailKey(key) || users.existsLegacyGmail(key.substring(0, key.indexOf('@')))) {
+            throw new AppException(ErrorCode.USER_EXISTED, "Gmail này đã có tài khoản. Vui lòng đăng nhập hoặc chọn Quên mật khẩu.");
+        }
+        return key;
     }
 
     public String send(String input) {
         String email = gmail(input);
-        if (users.existsByEmail(email)) throw new AppException(ErrorCode.USER_EXISTED, "Gmail này đã có tài khoản. Vui lòng đăng nhập");
+        availableKey(users, email);
         String key = key(email);
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
         String hash = encoder.encode(code);
@@ -91,7 +114,7 @@ public class RegistrationOtpService {
         if (!matches || !Long.valueOf(1).equals(result)) throw invalid();
     }
 
-    private static String key(String email) { return "auth:registration:" + email; }
+    private static String key(String email) { return "auth:registration:" + mailboxKey(email); }
     private static AppException invalid() {
         return new AppException(ErrorCode.INVALID_REQUEST, "OTP không đúng, đã dùng hoặc hết hạn. Vui lòng lấy mã mới");
     }

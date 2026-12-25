@@ -79,19 +79,27 @@ class GoogleAuthIntegrationTest {
         return users.saveAndFlush(User.builder().email(identity.email()).fullName("Existing Name").passwordHash(encoder.encode("ExistingPass42!"))
                 .phone("0901234567").role(role).status(UserStatus.ACTIVE).build());
     }
-    @Test void googleRegistrationNeedsRoleAndNoPasswordOrSeparateOtp() throws Exception {
-        Proof proof = begin(); assertEquals("NEW_ACCOUNT", proof.status()); assertFalse(users.existsByEmail(identity.email()));
-        finish(proof, Map.of(), 400);
-        var result = finish(proof, Map.of("role", "ROLE_SELLER"), 200);
-        User saved = users.findByGoogleSubject(identity.subject()).orElseThrow();
-        assertNull(saved.getPasswordHash()); assertEquals(UserRole.ROLE_SELLER, saved.getRole());
-        assertEquals(saved.getId(), result.at("/auth/userId").asLong()); verify(refresh).saveRefreshToken(eq(identity.email()), anyString());
-        finish(proof, Map.of("role", "ROLE_SELLER"), 401);
+    @Test void googleCannotStartRegistrationOrIssueATicket() throws Exception {
+        mvc.perform(post("/api/v1/auth/google").cookie(challenge()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credential\":\"verified-credential\"}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.data.ticket").doesNotExist());
+        assertFalse(users.existsByEmail(identity.email()));
+        verifyNoInteractions(refresh);
     }
-    @Test void cannotRegisterAdminOrChooseAnotherEmailThroughRequest() throws Exception {
-        Proof proof = begin(); finish(proof, Map.of("role", "ROLE_ADMIN"), 403); assertFalse(users.existsByEmail(identity.email()));
-        finish(proof, Map.of("role", "ROLE_CUSTOMER", "email", "attacker@gmail.com", "googleSubject", "attacker"), 200);
-        assertFalse(users.existsByEmail("attacker@gmail.com")); assertEquals(UserRole.ROLE_CUSTOMER, users.findByGoogleSubject(identity.subject()).orElseThrow().getRole());
+    @Test void pendingGoogleTicketCannotCreateMissingAccount() throws Exception {
+        User old = existing(UserRole.ROLE_CUSTOMER);
+        Proof proof = begin();
+        finish(proof, Map.of("role", "ROLE_ADMIN"), 403);
+        users.deleteById(old.getId());
+        finish(proof, Map.of("role", "ROLE_SELLER"), 404);
+        assertFalse(users.existsByEmail(identity.email()));
+        verifyNoInteractions(refresh);
+    }
+    @Test void legacyGmailAliasesCannotRegisterAgain() {
+        User old = existing(UserRole.ROLE_SELLER);
+        old.setEmail("Go.ogle-" + identity.subject() + "+seller@gmail.com");
+        users.saveAndFlush(old);
+        assertTrue(users.existsLegacyGmail("google-" + identity.subject()));
     }
     @Test void existingAccountRequiresPasswordAndKeepsIdentityRoleProfileAndPassword() throws Exception {
         User old = existing(UserRole.ROLE_CUSTOMER); String hash = old.getPasswordHash();
@@ -117,11 +125,13 @@ class GoogleAuthIntegrationTest {
         assertNull(users.findById(old.getId()).orElseThrow().getGoogleSubject()); verifyNoInteractions(refresh);
     }
     @Test void ticketCannotBeUsedByAnotherBrowserCookie() throws Exception {
+        existing(UserRole.ROLE_CUSTOMER);
         Proof proof = begin(); Cookie other = challenge();
         finish(new Proof(other, proof.ticket(), proof.status()), Map.of("role", "ROLE_CUSTOMER"), 401);
-        assertFalse(users.existsByEmail(identity.email())); finish(proof, Map.of("role", "ROLE_CUSTOMER"), 200);
+        finish(proof, Map.of("password", "ExistingPass42!"), 200);
     }
     @Test void googleNonceIsConsumedOnceInRealRedis() throws Exception {
+        existing(UserRole.ROLE_CUSTOMER);
         Cookie cookie = challenge();
         String body = "{\"credential\":\"verified-credential\"}";
         mvc.perform(post("/api/v1/auth/google").cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
@@ -152,16 +162,18 @@ class GoogleAuthIntegrationTest {
         assertFalse(users.existsByEmail(identity.email())); verifyNoInteractions(refresh);
     }
     @Test void expiredPendingTicketFailsClosed() throws Exception {
+        existing(UserRole.ROLE_CUSTOMER);
         Proof proof = begin();
         // Only this test's ticket in logical DB 15; never flush a shared database.
         String key = "auth:google:pending:" + HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(proof.ticket().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         assertTrue(redis.getExpire(key) > 0); redis.expire(key, Duration.ZERO);
-        finish(proof, Map.of("role", "ROLE_CUSTOMER"), 401); assertFalse(users.existsByEmail(identity.email()));
+        finish(proof, Map.of("password", "ExistingPass42!"), 401); assertTrue(users.findByGoogleSubject(identity.subject()).isEmpty());
     }
-    @Test void concurrentUseOfOneTicketCreatesExactlyOneAccount() throws Exception {
+    @Test void concurrentUseOfOneTicketLinksOnce() throws Exception {
+        existing(UserRole.ROLE_CUSTOMER);
         Proof proof = begin(); var executor = Executors.newFixedThreadPool(2); var gate = new CountDownLatch(1);
         try {
-            Callable<Boolean> call = () -> { gate.await(); try { service.complete(new GoogleCompleteRequest(proof.ticket(), UserRole.ROLE_CUSTOMER, null), proof.cookie().getValue()); return true; }
+            Callable<Boolean> call = () -> { gate.await(); try { service.complete(new GoogleCompleteRequest(proof.ticket(), null, "ExistingPass42!"), proof.cookie().getValue()); return true; }
                 catch (AppException exception) { assertTrue(Set.of(ErrorCode.UNAUTHENTICATED, ErrorCode.OPTIMISTIC_LOCK_CONFLICT).contains(exception.getErrorCode())); return false; } };
             var first = executor.submit(call); var second = executor.submit(call); gate.countDown();
             assertNotEquals(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));

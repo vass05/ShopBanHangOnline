@@ -107,7 +107,7 @@ public class PasswordResetService {
 
     private User lookup(String identifier) {
         String normalized = identifier.trim().toLowerCase(java.util.Locale.ROOT);
-        return users.findByEmail(normalized).orElse(null);
+        return RegistrationOtpService.findAccount(users, normalized).orElse(null);
     }
 
     private AppException invalidOtp() {

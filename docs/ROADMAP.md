@@ -1,3 +1,7 @@
+## Đăng ký bằng OTP Gmail — 25/12/2026
+
+Chỉ tạo tài khoản sau khi xác nhận OTP Gmail. Google chỉ đăng nhập hoặc liên kết tài khoản đã có. Mỗi hộp thư dùng chung giới hạn OTP và một tài khoản cho mọi vai trò, kể cả địa chỉ có dấu chấm hoặc +tag. Bản này thay thế luồng đăng ký Google trước đây. [Cấu hình SMTP và phương án triển khai](gmail-registration-deploy.md).
+
 ## Sprint 3 · Dashboard seller và admin — 25/12/2026
 
 Đã có báo cáo 7, 30 và 90 ngày ở `/dashboard`, cảnh báo tồn kho, việc cần xử lý và đối soát COD. [Bàn giao Sprint 3](sprints/sales-dashboards.md). Tiếp theo ưu tiên quản trị voucher và điều kiện áp dụng theo shop.

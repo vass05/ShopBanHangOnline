@@ -77,9 +77,9 @@ class AuthServiceTest {
                 .role(UserRole.ROLE_CUSTOMER)
                 .build();
 
-        when(userRepository.existsByEmail("test@gmail.com")).thenReturn(false);
+        when(userRepository.existsByGmailKey("test@gmail.com")).thenReturn(false);
         when(passwordEncoder.encode("plain_password")).thenReturn("hashed_password_xyz");
-        when(userRepository.save(any(User.class))).thenReturn(sampleUser);
+        when(userRepository.saveAndFlush(any(User.class))).thenReturn(sampleUser);
         when(jwtUtils.generateAccessToken(anyString(), anyLong(), anyString(), anyString(), anyLong())).thenReturn("mock_access_token");
         when(jwtUtils.generateRefreshToken()).thenReturn("mock_refresh_token");
         when(jwtUtils.getAccessTokenExpirationMs()).thenReturn(900000L);
@@ -173,7 +173,7 @@ class AuthServiceTest {
         org.mockito.Mockito.doThrow(new AppException(com.helishop.core.common.exception.ErrorCode.INVALID_REQUEST))
                 .when(registrationOtpService).consume("test@gmail.com", "123456");
         assertThrows(AppException.class, () -> authService.register(request));
-        verify(userRepository, org.mockito.Mockito.never()).save(any());
+        verify(userRepository, org.mockito.Mockito.never()).saveAndFlush(any());
         org.mockito.Mockito.verifyNoInteractions(jwtUtils, refreshTokenService);
     }
 

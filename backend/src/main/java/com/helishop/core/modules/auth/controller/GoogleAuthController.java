@@ -13,7 +13,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 @RestController @RequestMapping("/api/v1/auth/google") @RequiredArgsConstructor
-@Tag(name = "Google sign-in", description = "Xác thực Gmail bằng Google Identity Services, không gửi OTP riêng")
+@Tag(name = "Google sign-in", description = "Đăng nhập và liên kết Google cho tài khoản đã có")
 public class GoogleAuthController {
     private static final String COOKIE = "helishop_google_nonce";
     private final GoogleTokenVerifier verifier;
@@ -38,11 +38,12 @@ public class GoogleAuthController {
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Xác thực Google ID token", description = "Kiểm tra chữ ký Google RS256, issuer, audience, thời hạn, nonce và Gmail đã xác minh. Tài khoản liên kết được đăng nhập; tài khoản mới/chưa liên kết nhận ticket 5 phút, chưa cấp JWT.")
-    @ApiResponses({@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Đăng nhập hoặc cần hoàn tất tài khoản"),
+    @Operation(summary = "Xác thực Google ID token", description = "Kiểm tra chữ ký Google RS256, issuer, audience, thời hạn, nonce và Gmail đã xác minh. Tài khoản đã liên kết được đăng nhập. Tài khoản có mật khẩu nhận ticket liên kết 5 phút.")
+    @ApiResponses({@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Đăng nhập hoặc cần xác nhận liên kết"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Dữ liệu/Gmail sai"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Chứng thực/phiên không hợp lệ hoặc tài khoản bị khóa"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Định danh đã liên kết khác"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Cần đăng ký bằng OTP Gmail trước"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "Google chưa được cấu hình")})
     public ApiResponse<GoogleAuthResult> login(@Valid @RequestBody GoogleLoginRequest body, @CookieValue(name = COOKIE, required = false) String nonce,
             HttpServletRequest request, HttpServletResponse response) {
@@ -52,12 +53,13 @@ public class GoogleAuthController {
     }
 
     @PostMapping(value = "/complete", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Chọn vai trò hoặc liên kết tài khoản cũ", description = "Ticket một lần ràng buộc cùng trình duyệt. User mới chỉ CUSTOMER/SELLER, không tạo mật khẩu giả. User cũ phải xác nhận mật khẩu hiện tại và giữ nguyên role/id/shop/đơn; tối đa 5 lần sai.")
+    @Operation(summary = "Liên kết tài khoản hiện có", description = "Xác nhận mật khẩu và ticket một lần trên cùng trình duyệt. Giữ nguyên vai trò, tối đa 5 lần sai.")
     @ApiResponses({@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Đã hoàn tất và cấp phiên HeliShop"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Thiếu hoặc sai dữ liệu"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Sai mật khẩu/phiên hoặc đã khóa"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Không được tự cấp quyền admin"),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Đăng ký/liên kết đồng thời"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Cần đăng ký bằng OTP Gmail trước"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Liên kết đồng thời"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "Google chưa được cấu hình")})
     public ApiResponse<GoogleAuthResult> complete(@Valid @RequestBody GoogleCompleteRequest body, @CookieValue(name = COOKIE, required = false) String nonce,
             HttpServletRequest request, HttpServletResponse response) {

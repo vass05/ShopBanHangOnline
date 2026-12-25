@@ -8,7 +8,7 @@ import { googleAuthService as service, type GoogleResult } from "@/services/goog
 
 type Pending = Extract<GoogleResult, { ticket: string }>;
 const errorText = (err: unknown) => isAxiosError(err) ? err.response?.data?.message || "Chưa kết nối được đăng nhập Google. Vui lòng thử lại." : err instanceof Error ? err.message : "Đăng nhập Google chưa thành công.";
-export function GoogleSignIn({ rememberMe = true, initialRole = "ROLE_CUSTOMER" }: { rememberMe?: boolean; initialRole?: "ROLE_CUSTOMER" | "ROLE_SELLER" }) {
+export function GoogleSignIn({ rememberMe = true }: { rememberMe?: boolean }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const host = useRef<HTMLDivElement>(null);
@@ -22,7 +22,7 @@ export function GoogleSignIn({ rememberMe = true, initialRole = "ROLE_CUSTOMER" 
   const [loading, setLoading] = useState(true), [ready, setReady] = useState(false), [busy, setBusy] = useState(false);
   const [error, setError] = useState(""), [retry, setRetry] = useState(0);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [role, setRole] = useState(initialRole), [password, setPassword] = useState("");
+  const [password, setPassword] = useState("");
   useEffect(() => subscribeAuthSession(() => {
     interrupted.current = true; generation.current++;
     setBusy(false); setPending(null); setError("Phiên đăng nhập đã thay đổi. Vui lòng thử lại Google.");
@@ -89,7 +89,7 @@ export function GoogleSignIn({ rememberMe = true, initialRole = "ROLE_CUSTOMER" 
     const valid = () => current() && generation.current === attempt;
     setBusy(true); setError("");
     try {
-      const result = await service.complete(pending.ticket, pending.status === "NEW_ACCOUNT" ? { role } : { password });
+      const result = await service.complete(pending.ticket, { password });
       if (valid()) accept(result);
     } catch (err) { if (valid()) setError(errorText(err)); }
     finally { if (valid()) { inFlight.current = false; setBusy(false); } }
@@ -103,19 +103,11 @@ export function GoogleSignIn({ rememberMe = true, initialRole = "ROLE_CUSTOMER" 
       <button type="button" className="text-sm text-sky-700 underline" disabled={busy || loading} onClick={restart}>Thử lại Google</button></div>}
     {pending && <form onSubmit={finish} className="space-y-3">
       <p className="text-sm font-medium break-all">{pending.email}</p>
-      {pending.status === "NEW_ACCOUNT" ? <>
-        <p className="text-sm">Gmail đã được xác minh. Bạn muốn mua hàng hay mở gian hàng?</p>
-        <label className="block text-sm font-medium" htmlFor="google-account-role">Vai trò tài khoản</label>
-        <select id="google-account-role" className="w-full rounded-lg border bg-white p-2" value={role} disabled={busy} onChange={event => setRole(event.target.value as typeof role)}>
-          <option value="ROLE_CUSTOMER">Người mua hàng</option><option value="ROLE_SELLER">Người bán hàng</option>
-        </select>
-      </> : <>
-        <p className="text-sm">Gmail này đã có tài khoản HeliShop. Xác nhận mật khẩu hiện tại để liên kết Google và giữ nguyên dữ liệu.</p>
-        <label className="block text-sm font-medium" htmlFor="google-link-password">Mật khẩu HeliShop hiện tại</label>
-        <input id="google-link-password" type="password" autoComplete="current-password" required maxLength={72} value={password} disabled={busy}
-          onChange={event => setPassword(event.target.value)} className="w-full rounded-lg border bg-white p-2" />
-      </>}
-      <button disabled={busy} className="w-full rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white disabled:opacity-50">{pending.status === "NEW_ACCOUNT" ? "Hoàn tất đăng ký Google" : "Liên kết và đăng nhập"}</button>
+      <p className="text-sm">Gmail này đã có tài khoản HeliShop. Xác nhận mật khẩu hiện tại để liên kết Google và giữ nguyên dữ liệu.</p>
+      <label className="block text-sm font-medium" htmlFor="google-link-password">Mật khẩu HeliShop hiện tại</label>
+      <input id="google-link-password" type="password" autoComplete="current-password" required maxLength={72} value={password} disabled={busy}
+        onChange={event => setPassword(event.target.value)} className="w-full rounded-lg border bg-white p-2" />
+      <button disabled={busy} className="w-full rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Liên kết và đăng nhập</button>
       <button type="button" disabled={busy} onClick={restart} className="text-sm text-sky-700 underline">Chọn lại tài khoản Google</button>
     </form>}
   </section>;

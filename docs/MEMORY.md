@@ -1,3 +1,7 @@
+## Đăng ký bằng OTP Gmail — 25/12/2026
+
+Chỉ tạo tài khoản sau khi xác nhận OTP Gmail. Google chỉ đăng nhập hoặc liên kết tài khoản đã có. Mỗi hộp thư dùng chung giới hạn OTP và một tài khoản cho mọi vai trò, kể cả địa chỉ có dấu chấm hoặc +tag. Bản này thay thế luồng đăng ký Google trước đây. [Cấu hình SMTP và phương án triển khai](gmail-registration-deploy.md).
+
 ## Sprint 3 · Dashboard seller và admin — 25/12/2026
 
 Nhánh `feat/sales-dashboards` dùng GET `/api/v1/dashboard?days=7`. Backend xác định phạm vi theo tài khoản. Ngày báo cáo là ngày tạo đơn theo giờ Việt Nam. Tổng đã trả loại đơn hủy và trả hàng, gồm phí giao hàng và chưa trừ phí sàn. Việc cần xử lý tính cả ngoài kỳ. [Quy tắc và kiểm thử](sprints/sales-dashboards.md).

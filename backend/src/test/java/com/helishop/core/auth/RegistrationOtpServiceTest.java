@@ -40,13 +40,19 @@ class RegistrationOtpServiceTest {
         verify(redis).execute(any(), anyList(), eq("bcrypt-hash"));
         verify(users, never()).save(any());
     }
+    @Test void rejectsLegacyMailboxBeforeSendingToAnAlias() {
+        when(users.existsLegacyGmail("buyer")).thenReturn(true);
+        assertEquals(ErrorCode.USER_EXISTED, assertThrows(AppException.class,
+                () -> service.send("B.u.Yer+shop@gmail.com")).getErrorCode());
+        verifyNoInteractions(mailSender, redis);
+    }
     @Test void rejectsPhoneAndNonGmail() {
         assertThrows(AppException.class, () -> service.send("0901234567"));
         assertThrows(AppException.class, () -> service.send("buyer@example.com"));
         verifyNoInteractions(mailSender, redis);
     }
     @Test void duplicateDoesNotSendCode() {
-        when(users.existsByEmail(EMAIL)).thenReturn(true);
+        when(users.existsByGmailKey(EMAIL)).thenReturn(true);
         assertThrows(AppException.class, () -> service.send(EMAIL));
         verifyNoInteractions(mailSender, redis);
     }

@@ -40,6 +40,10 @@ public class User extends BaseEntity {
     @Column(name = "email", nullable = false, unique = true, length = 150)
     private String email;
 
+    // Legacy accounts keep their original email and may have no mailbox key.
+    @Column(name = "gmail_key", unique = true, length = 150)
+    private String gmailKey;
+
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
 

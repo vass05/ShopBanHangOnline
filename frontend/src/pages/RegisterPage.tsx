@@ -2,8 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { isAxiosError } from "axios";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AuthDivider, AuthLayout } from "@/components/AuthLayout";
-import { GoogleSignIn } from "@/components/GoogleSignIn";
+import { AuthLayout } from "@/components/AuthLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
@@ -24,7 +23,7 @@ interface RegistrationSession {
 function registrationError(error: unknown, fallback: string) {
   if (isAxiosError(error)) {
     if (error.response?.status === 503) {
-      return "Tạm thời chưa gửi được mã qua email. Bạn có thể thử lại sau hoặc tiếp tục với Google.";
+      return "Tạm thời chưa gửi được OTP về Gmail. Vui lòng thử lại sau.";
     }
     return error.response?.data?.message || fallback;
   }
@@ -156,7 +155,8 @@ export function RegisterPage() {
             <Input id="register-email" type="email" autoComplete="email" placeholder="ban@gmail.com"
               value={email} disabled={sending} onChange={event => setEmail(event.target.value)} className="h-11" required />
           </div>
-          <Button type="submit" className="h-11 w-full" isLoading={sending}>Tiếp tục</Button>
+          <p className="text-sm text-slate-600">Mỗi Gmail chỉ được đăng ký một tài khoản, dù là người mua hay người bán.</p>
+          <Button type="submit" className="h-11 w-full" isLoading={sending}>Gửi OTP về Gmail</Button>
         </form>
       )}
       <label className="mt-4 flex items-center gap-2 text-sm text-slate-700">
@@ -164,8 +164,6 @@ export function RegisterPage() {
           className="h-4 w-4 accent-sky-700" />
         Duy trì đăng nhập
       </label>
-      <AuthDivider />
-      <GoogleSignIn initialRole={initialRole} rememberMe={rememberMe} />
       <p className="mt-6 text-center text-sm text-slate-600">
         Đã có tài khoản? <Link to="/login" className="font-semibold text-sky-700 hover:underline">Đăng nhập</Link>
       </p>

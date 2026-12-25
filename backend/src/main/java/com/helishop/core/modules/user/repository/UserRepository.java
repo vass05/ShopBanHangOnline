@@ -18,6 +18,18 @@ public interface UserRepository extends JpaRepository<User, Long>, org.springfra
     boolean hasPausedShop(@org.springframework.data.repository.query.Param("id") Long id);
 
     Optional<User> findByEmail(String email);
+    Optional<User> findByGmailKey(String gmailKey);
+    boolean existsByGmailKey(String gmailKey);
+
+    // Before gmail_key, users could register dotted or tagged variants of the same inbox.
+    @org.springframework.data.jpa.repository.Query("""
+            select count(u) > 0 from User u where u.gmailKey is null
+              and (lower(u.email) like '%@gmail.com' or lower(u.email) like '%@googlemail.com')
+              and replace(substring(lower(u.email), 1,
+                    case when locate('+', u.email) > 0 then locate('+', u.email) else locate('@', u.email) end - 1),
+                    '.', '') = :mailbox
+            """)
+    boolean existsLegacyGmail(@org.springframework.data.repository.query.Param("mailbox") String mailbox);
     Optional<User> findByGoogleSubject(String googleSubject);
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select u from User u where u.email = :email")

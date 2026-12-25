@@ -20,17 +20,17 @@ test('Google runtime config and challenge use public endpoints with session guar
   assert.deepEqual(await service.challenge(),{nonce:'nonce'});
 });
 test('Google login sends only credential and preserves pending state without creating a local session',async()=>{
-  const pending={status:'NEW_ACCOUNT',ticket:'ticket',email:'owner@gmail.com'};
+  const pending={status:'LINK_REQUIRED',ticket:'ticket',email:'owner@gmail.com'};
   transport=async config=>{assert.equal(config.url,'/auth/google');assert.deepEqual(JSON.parse(config.data),{credential:'signed-google-token'});return response(config,pending);};
   assert.deepEqual(await service.login('signed-google-token'),pending); assert.equal(auth.readAuthSession(),null);
 });
-test('completion strips client-supplied identity and only sends ticket, role or link password',async()=>{
+test('completion strips client-supplied identity and only sends ticket and link password',async()=>{
   transport=async config=>{
     assert.equal(config.url,'/auth/google/complete');
-    assert.deepEqual(JSON.parse(config.data),{ticket:'ticket',role:'ROLE_SELLER'});
+    assert.deepEqual(JSON.parse(config.data),{ticket:'ticket',password:'existing'});
     return response(config,{status:'AUTHENTICATED',auth:{userId:4,role:'ROLE_SELLER'}});
   };
-  assert.equal((await service.complete('ticket',{role:'ROLE_SELLER',email:'attacker@gmail.com',userId:999})).auth.userId,4);
+  assert.equal((await service.complete('ticket',{role:'ROLE_SELLER',password:'existing',email:'attacker@gmail.com',userId:999})).auth.userId,4);
   transport=async config=>{assert.deepEqual(JSON.parse(config.data),{ticket:'ticket',password:'existing'});return response(config,{});};
   await service.complete('ticket',{password:'existing'});
 });
@@ -43,7 +43,7 @@ test('expired and disabled provider errors propagate without fabricating credent
 });
 test('queued Google completion cannot use a replacement session',async()=>{
   let sent=0; transport=async config=>{sent++;return response(config,{});};
-  const pending=service.complete('ticket',{role:'ROLE_CUSTOMER'});
+  const pending=service.complete('ticket',{password:'existing'});
   auth.writeAuthSession({user:{id:5},accessToken:'other',refreshToken:'other',rememberMe:false});
   await assert.rejects(pending); assert.equal(sent,0);
 });

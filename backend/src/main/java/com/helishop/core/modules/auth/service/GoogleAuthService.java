@@ -56,15 +56,13 @@ public class GoogleAuthService {
         if (!"1".equals(redis.opsForValue().getAndDelete("auth:google:nonce:" + hash(nonce)))) throw expired();
         User linked = users.findByGoogleSubject(identity.subject()).orElse(null);
         if (linked != null) return authenticated(linked);
-        User existing = users.findByEmail(identity.email()).orElse(null);
-        if (existing != null) {
-            requireActive(existing);
-            if (existing.getGoogleSubject() != null || existing.getPasswordHash() == null) throw conflict();
-        }
+        User existing = RegistrationOtpService.findAccount(users, identity.email()).orElseThrow(this::registrationRequired);
+        requireActive(existing);
+        if (existing.getGoogleSubject() != null || existing.getPasswordHash() == null) throw conflict();
         String ticket = random();
         String value = encode(new Pending(identity, hash(nonce)));
         redis.opsForValue().set(pendingKey(ticket), value, TTL);
-        return new GoogleAuthResult(existing == null ? "NEW_ACCOUNT" : "LINK_REQUIRED", null, ticket, identity.email(), identity.fullName());
+        return new GoogleAuthResult("LINK_REQUIRED", null, ticket, identity.email(), identity.fullName());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -80,18 +78,14 @@ public class GoogleAuthService {
         GoogleIdentity identity = pending.identity();
         User user = users.findByGoogleSubject(identity.subject()).orElse(null);
         if (user == null) {
-            user = users.findByEmailWithLock(identity.email()).orElse(null);
-            if (user != null) {
-                requireActive(user);
-                if (user.getGoogleSubject() != null && !identity.subject().equals(user.getGoogleSubject())) throw conflict();
-                if (user.getGoogleSubject() == null && (user.getPasswordHash() == null || request.password() == null
-                        || !passwords.matches(request.password(), user.getPasswordHash()))) {
-                    redis.execute(FAIL, List.of(key, key + ":attempts"), value);
-                    throw new AppException(ErrorCode.UNAUTHENTICATED, "Cần mật khẩu hiện tại để liên kết tài khoản. Tối đa 5 lần thử, sau đó hãy đăng nhập Google lại");
-                }
-            } else {
-                if (request.role() == null) throw new AppException(ErrorCode.INVALID_REQUEST, "Hãy chọn vai trò người mua hoặc người bán");
-                user = User.builder().email(identity.email()).fullName(identity.fullName()).role(request.role()).status(UserStatus.ACTIVE).build();
+            var existing = RegistrationOtpService.findAccount(users, identity.email()).orElseThrow(this::registrationRequired);
+            user = users.findByEmailWithLock(existing.getEmail()).orElseThrow(this::registrationRequired);
+            requireActive(user);
+            if (user.getGoogleSubject() != null && !identity.subject().equals(user.getGoogleSubject())) throw conflict();
+            if (user.getGoogleSubject() == null && (user.getPasswordHash() == null || request.password() == null
+                    || !passwords.matches(request.password(), user.getPasswordHash()))) {
+                redis.execute(FAIL, List.of(key, key + ":attempts"), value);
+                throw new AppException(ErrorCode.UNAUTHENTICATED, "Cần mật khẩu hiện tại để liên kết tài khoản. Tối đa 5 lần thử, sau đó hãy đăng nhập Google lại");
             }
         }
         requireActive(user);
@@ -107,6 +101,9 @@ public class GoogleAuthService {
 
     private GoogleAuthResult authenticated(User user) { requireActive(user); return GoogleAuthResult.authenticated(auth.issueSession(user)); }
     private void requireActive(User user) { if (user.getStatus() != UserStatus.ACTIVE) throw new AppException(ErrorCode.UNAUTHENTICATED, "Tài khoản đang bị khóa hoặc ngừng hoạt động"); }
+    private AppException registrationRequired() {
+        return new AppException(ErrorCode.USER_NOT_EXISTED, "Gmail này chưa có tài khoản. Hãy chọn Đăng ký để nhận OTP qua Gmail.");
+    }
     private AppException conflict() { return new AppException(ErrorCode.UNAUTHORIZED, "Tài khoản đã liên kết một định danh Google khác. Vui lòng dùng cách đăng nhập đã liên kết"); }
     private AppException expired() { return new AppException(ErrorCode.UNAUTHENTICATED, "Phiên xác thực Google đã hết hạn hoặc đã dùng. Vui lòng thử lại"); }
     private String pendingKey(String ticket) { return "auth:google:pending:" + hash(ticket); }
